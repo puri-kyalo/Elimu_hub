@@ -1,0 +1,2709 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Elimu Hub × Elimu Library Kenya | PP1–Grade 12 CBC ERP, Store (Till 323253) &amp; Secure e-Admission</title>
+  <script src="https://cdn.tailwindcss.com/3.4.1"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0"></script>
+  <script src="https://unpkg.com/lucide@0.294.0"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    .watermark-stamp {
+      transform: rotate(-20deg);
+      user-select: none;
+      pointer-events: none;
+    }
+    .code-pre {
+      tab-size: 4;
+      white-space: pre;
+      overflow-x: auto;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-slate-50 text-slate-800 font-sans antialiased overflow-x-hidden">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed top-20 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- =========================================================================
+       1. STICKY TOP HEADER BAR
+  ========================================================================= -->
+  <header class="sticky top-0 z-40 h-16 bg-emerald-950 text-white border-b border-emerald-800 shadow-md px-3 sm:px-5 flex items-center justify-between gap-2">
+    <!-- Left: Mobile Sidebar Toggle + Brand -->
+    <div class="flex items-center gap-2 min-w-0">
+      <button onclick="toggleMobileSidebar()" aria-label="Toggle Navigation" class="lg:hidden p-2 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-emerald-100 cursor-pointer">
+        <i data-lucide="menu" class="w-5 h-5"></i>
+      </button>
+
+      <div class="flex items-center gap-2 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 to-emerald-400 text-emerald-950 font-extrabold text-sm flex items-center justify-center shrink-0 shadow">
+          EH
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5">
+            <span class="font-extrabold text-sm tracking-tight truncate">Elimu Hub</span>
+            <span class="text-amber-300 font-bold text-xs">×</span>
+            <span class="font-bold text-xs text-emerald-200 truncate hidden md:inline">Elimu Library Kenya</span>
+          </div>
+          <p class="text-[10px] text-emerald-300/90 truncate hidden xl:block">PP1–Grade 12 CBC ERP • Mpesa Till: 323253 • Role-Locked e-Admission</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right: Tenant, Term, Global Grade Quick-Sync (PP1–G12), Role Switcher & Cart -->
+    <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+      <select id="global-tenant-select" onchange="onGlobalContextChange()" aria-label="School Tenant" class="hidden 2xl:block bg-emerald-900/90 border border-emerald-700 text-emerald-100 text-xs rounded-xl px-2.5 py-1.5 font-medium focus:outline-none cursor-pointer">
+        <option value="Mwangaza Academy • KNEC 20401912">Mwangaza Academy • KNEC 20401912</option>
+        <option value="Laikipia Hills Senior & JSS • KNEC 20408831">Laikipia Hills Senior &amp; JSS • KNEC 20408831</option>
+      </select>
+
+      <select id="global-term-select" onchange="onGlobalTermChange()" aria-label="Academic Term" class="hidden sm:block bg-emerald-900/90 border border-emerald-700 text-amber-300 font-bold text-xs rounded-xl px-2 py-1.5 focus:outline-none cursor-pointer">
+        <option value="Term 1">Term 1 (2026)</option>
+        <option value="Term 2">Term 2 (2026)</option>
+        <option value="Term 3" selected>Term 3 (2026)</option>
+      </select>
+
+      <!-- Global Grade Quick-Sync Filter (All 14 Grades PP1–Grade 12) -->
+      <select id="global-grade-sync" onchange="onGlobalGradeSync(this.value)" aria-label="Global Grade Quick-Sync" class="bg-emerald-900/90 border border-emerald-600 text-white font-bold text-xs rounded-xl px-2 py-1.5 focus:outline-none cursor-pointer">
+        <option value="ALL">All Grades (PP1–G12)</option>
+      </select>
+
+      <!-- Interactive RBAC Role Switcher -->
+      <div class="flex items-center gap-1 bg-emerald-900 border border-amber-400/50 rounded-xl px-2 py-1">
+        <span class="text-[10px] font-bold uppercase text-amber-300 hidden md:inline">Role:</span>
+        <select id="global-role-select" onchange="onRoleSwitch()" aria-label="Switch Active Role" class="bg-transparent text-white font-bold text-xs focus:outline-none cursor-pointer">
+          <option value="ADMISSIONS_OFFICER" class="text-slate-900" selected>Admissions Officer</option>
+          <option value="PRINCIPAL" class="text-slate-900">Principal</option>
+          <option value="HOD" class="text-slate-900">HOD (Locked)</option>
+          <option value="TEACHER" class="text-slate-900">Teacher (Locked)</option>
+          <option value="BURSAR" class="text-slate-900">Bursar (Locked)</option>
+          <option value="PARENT" class="text-slate-900">Parent (Locked)</option>
+          <option value="LEARNER" class="text-slate-900">Learner (Locked)</option>
+        </select>
+      </div>
+
+      <!-- Slide-Over Cart Toggle -->
+      <button onclick="openCartDrawer()" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-emerald-950 font-extrabold text-xs shadow cursor-pointer transition">
+        <i data-lucide="shopping-cart" class="w-3.5 h-3.5"></i>
+        <span class="hidden sm:inline">Cart</span>
+        <span id="header-cart-badge" class="px-1.5 py-0.2 rounded-full bg-emerald-950 text-amber-300 font-mono font-extrabold text-[11px]">2</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- =========================================================================
+       2. MIDDLE FLEX WRAPPER (STICKY LEFT SIDEBAR + MAIN WORKSPACE)
+  ========================================================================= -->
+  <div class="flex-1 flex min-w-0 relative">
+
+    <div id="mobile-sidebar-backdrop" onclick="toggleMobileSidebar()" class="fixed inset-0 bg-slate-900/60 z-30 hidden lg:hidden"></div>
+
+    <!-- Sticky Left Sidebar (w-64 shrink-0 sticky top-16 h-[calc(100vh-4rem)] self-start overflow-y-auto) -->
+    <aside id="left-sidebar" class="fixed lg:sticky top-16 left-0 z-30 w-64 shrink-0 h-[calc(100vh-4rem)] self-start overflow-y-auto bg-white border-r border-slate-200 flex flex-col justify-between transition-transform duration-200 -translate-x-full lg:translate-x-0">
+      <div class="p-3 space-y-4">
+        <!-- RBAC Guard Status Card -->
+        <div id="sidebar-rbac-card" class="p-3 rounded-2xl bg-emerald-50 border border-emerald-200">
+          <div class="flex items-center justify-between gap-1">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-700">RBAC Guard</span>
+            <span id="sidebar-admission-badge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-700 text-white">e-Admission: UNLOCKED</span>
+          </div>
+          <p id="sidebar-role-name" class="text-xs font-extrabold text-slate-900 mt-1">Admissions Officer</p>
+          <p id="sidebar-role-scope" class="text-[11px] text-slate-600 mt-0.5 leading-snug">Full access to PP1–Grade 12 admissions, UPI &amp; KDPA verification.</p>
+        </div>
+
+        <!-- 8 Unified Navigation Links -->
+        <div>
+          <p class="px-3 text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Platform Modules (PP1–G12)</p>
+          <nav class="space-y-1 text-xs font-semibold">
+            <button onclick="switchModule('library')" data-mod="library" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl transition cursor-pointer">
+              <span class="flex items-center gap-2">
+                <i data-lucide="book-open-check" class="w-4 h-4 shrink-0"></i>
+                <span>Elimu Library Store</span>
+              </span>
+              <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-900">20 KES</span>
+            </button>
+
+            <button onclick="switchModule('admissions')" data-mod="admissions" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl transition cursor-pointer">
+              <span class="flex items-center gap-2">
+                <i data-lucide="user-check" class="w-4 h-4 shrink-0"></i>
+                <span>e-Admission (PP1–G12)</span>
+              </span>
+              <span id="nav-lock-icon" class="inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                <i data-lucide="shield-check" class="w-3 h-3"></i>
+              </span>
+            </button>
+
+            <button onclick="switchModule('analytics')" data-mod="analytics" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl transition cursor-pointer">
+              <span class="flex items-center gap-2">
+                <i data-lucide="bar-chart-3" class="w-4 h-4 shrink-0"></i>
+                <span>e-Analytics (7 Charts)</span>
+              </span>
+              <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">CBC</span>
+            </button>
+
+            <button onclick="switchModule('assessment')" data-mod="assessment" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl transition cursor-pointer">
+              <span class="flex items-center gap-2">
+                <i data-lucide="zap" class="w-4 h-4 shrink-0"></i>
+                <span>e-Clash &amp; Rubrics</span>
+              </span>
+              <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-100 text-rose-700">LIVE</span>
+            </button>
+
+            <button onclick="switchModule('records')" data-mod="records" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl transition cursor-pointer">
+              <span class="flex items-center gap-2">
+                <i data-lucide="clipboard-list" class="w-4 h-4 shrink-0"></i>
+                <span>e-Records &amp; Roll-Call</span>
+              </span>
+              <span class="text-[10px] font-mono text-slate-500">14G</span>
+            </button>
+
+            <button onclick="switchModule('teaching')" data-mod="teaching" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl transition cursor-pointer">
+              <span class="flex items-center gap-2">
+                <i data-lucide="stamp" class="w-4 h-4 shrink-0"></i>
+                <span>e-Teaching &amp; TSC</span>
+              </span>
+            </button>
+
+            <button onclick="switchModule('admin')" data-mod="admin" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl transition cursor-pointer">
+              <span class="flex items-center gap-2">
+                <i data-lucide="wallet" class="w-4 h-4 shrink-0"></i>
+                <span>e-Admin &amp; M-Pesa</span>
+              </span>
+            </button>
+
+            <button onclick="switchModule('backend')" data-mod="backend" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl transition cursor-pointer">
+              <span class="flex items-center gap-2">
+                <i data-lucide="file-code-2" class="w-4 h-4 shrink-0"></i>
+                <span>Secure Django Vault</span>
+              </span>
+              <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800">6 Files</span>
+            </button>
+          </nav>
+        </div>
+
+        <!-- Mpesa Till 323253 & Entitlement Telemetry -->
+        <div class="p-3 rounded-2xl bg-slate-900 text-white space-y-2 text-[11px]">
+          <div class="flex items-center justify-between">
+            <span class="text-slate-400 font-semibold">Lipa Na M-Pesa</span>
+            <span class="font-mono text-amber-300 font-extrabold">Mpesa Till: 323253</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-slate-400">Unlocked Files</span>
+            <span id="sidebar-entitlement-count" class="font-mono text-emerald-300 font-bold">4</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-slate-400">KDPA Audit Events</span>
+            <span id="sidebar-audit-count" class="font-mono text-sky-300 font-bold">4</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="p-3 border-t border-slate-100 text-[10px] text-slate-400 leading-relaxed">
+        KICD • KNEC KPSEA / KJSEA / KCSE<br />Kenya Data Protection Act (2019)
+      </div>
+    </aside>
+
+    <!-- Main Scrollable Workspace -->
+    <main class="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 space-y-6">
+
+      <!-- ===================================================================
+           MODULE 1: ELIMU LIBRARY STORE (20 KES • MPESA TILL: 323253 • PP1–G12)
+      =================================================================== -->
+      <section id="mod-library" class="module-panel space-y-6">
+        <div class="bg-gradient-to-r from-emerald-950 via-emerald-900 to-teal-900 text-white rounded-3xl p-6 shadow-md space-y-4">
+          <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-400 text-emerald-950">Elimu Library Kenya Marketplace • PP1–Grade 12</span>
+                <span class="px-3 py-0.5 rounded-full text-[11px] font-mono font-extrabold bg-emerald-800 text-amber-300 border border-amber-400/50">
+                  Mpesa Till: 323253 (Buy Goods)
+                </span>
+              </div>
+              <h1 class="text-xl sm:text-2xl font-extrabold mt-1.5">Schemes of Work, Homework Booklets, CBC Curriculum Designs, Grade 10 &amp; Set Books</h1>
+              <p class="text-xs sm:text-sm text-emerald-100/90 mt-0.5">
+                Browse resources across <strong>PP1 through Grade 12</strong> (including dedicated <strong>Grade 10</strong> Senior School STEM, Social Sciences &amp; Arts pathways). Preview 1-page watermarked extracts free, <strong>Add to Cart</strong>, or click <strong>Buy Now (20 KES)</strong> via <strong>Mpesa Till: 323253</strong>.
+              </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+              <div class="px-3.5 py-2 rounded-2xl bg-amber-400/15 border border-amber-400/40 text-xs">
+                <span class="block text-[10px] uppercase font-bold text-amber-300">Lipa Na M-Pesa Buy Goods</span>
+                <span class="font-mono font-extrabold text-sm text-white">Mpesa Till: 323253</span>
+              </div>
+              <button onclick="openCartDrawer()" class="px-3.5 py-2.5 rounded-2xl bg-amber-400 hover:bg-amber-300 text-emerald-950 font-extrabold text-xs shadow cursor-pointer">
+                Cart (<span id="banner-cart-count">2</span>) • Checkout
+              </button>
+            </div>
+          </div>
+
+          <!-- Quick Category Pills for All 7 Collections -->
+          <div id="lib-quick-category-pills" class="flex flex-wrap items-center gap-1.5 text-xs">
+            <button onclick="setLibraryQuickCategory('ALL')" data-cat="ALL" class="lib-cat-pill px-3 py-1.5 rounded-xl bg-amber-400 text-emerald-950 font-extrabold cursor-pointer">All Categories</button>
+            <button onclick="setLibraryQuickCategory('Schemes of Work')" data-cat="Schemes of Work" class="lib-cat-pill px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold cursor-pointer">Schemes of Work</button>
+            <button onclick="setLibraryQuickCategory('Homework Booklets')" data-cat="Homework Booklets" class="lib-cat-pill px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold cursor-pointer">Homework Booklets</button>
+            <button onclick="setLibraryQuickCategory('CBC Curriculum Designs')" data-cat="CBC Curriculum Designs" class="lib-cat-pill px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold cursor-pointer">CBC Curriculum Designs</button>
+            <button onclick="setLibraryQuickCategory('JSS Assessments and Exams')" data-cat="JSS Assessments and Exams" class="lib-cat-pill px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold cursor-pointer">JSS Assessments and Exams</button>
+            <button onclick="setLibraryQuickCategory('Senior School Notes')" data-cat="Senior School Notes" class="lib-cat-pill px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold cursor-pointer">Senior School Notes (G10–G12)</button>
+            <button onclick="setLibraryQuickCategory('Primary Exams and Assessments')" data-cat="Primary Exams and Assessments" class="lib-cat-pill px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold cursor-pointer">Primary Exams and Assessments</button>
+            <button onclick="setLibraryQuickCategory('Novels & Set Books')" data-cat="Novels & Set Books" class="lib-cat-pill px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold cursor-pointer">Novels &amp; Set Books (EN &amp; SW)</button>
+            <button onclick="quickFilterGrade10()" class="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 border border-amber-300/60 text-amber-200 font-extrabold cursor-pointer">★ Grade 10 Resources</button>
+          </div>
+
+          <!-- Cascading Store Filters -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 bg-white/10 p-3 rounded-2xl border border-white/15 text-xs">
+            <select id="lib-level-filter" onchange="onLibraryLevelChange()" class="rounded-xl bg-emerald-950/95 border border-emerald-700 text-white px-3 py-2 font-semibold focus:outline-none cursor-pointer">
+              <option value="ALL">All Education Levels</option>
+              <option value="Pre-Primary">Pre-Primary (PP1–PP2)</option>
+              <option value="Lower Primary">Lower Primary (Grade 1–3)</option>
+              <option value="Upper Primary">Upper Primary (Grade 4–6)</option>
+              <option value="Junior Secondary">Junior Secondary (Grade 7–9)</option>
+              <option value="Senior Secondary">Senior Secondary (Grade 10–12)</option>
+            </select>
+
+            <select id="lib-grade-filter" onchange="renderLibraryCatalog()" class="rounded-xl bg-emerald-950/95 border border-emerald-700 text-white px-3 py-2 font-bold focus:outline-none cursor-pointer">
+              <option value="ALL">All 14 Grades (PP1–G12)</option>
+            </select>
+
+            <select id="lib-category-filter" onchange="onLibraryCategoryDropdownChange()" class="rounded-xl bg-emerald-950/95 border border-emerald-700 text-white px-3 py-2 font-semibold focus:outline-none cursor-pointer">
+              <option value="ALL">All Resource Categories</option>
+              <option value="Schemes of Work">Schemes of Work</option>
+              <option value="Homework Booklets">Homework Booklets</option>
+              <option value="CBC Curriculum Designs">CBC Curriculum Designs</option>
+              <option value="JSS Assessments and Exams">JSS Assessments and Exams</option>
+              <option value="Senior School Notes">Senior School Notes</option>
+              <option value="Primary Exams and Assessments">Primary Exams and Assessments</option>
+              <option value="Novels & Set Books">Novels &amp; Set Books (EN &amp; SW)</option>
+              <option value="KNEC Past Paper">KNEC Past Papers</option>
+            </select>
+
+            <select id="lib-subject-filter" onchange="renderLibraryCatalog()" class="rounded-xl bg-emerald-950/95 border border-emerald-700 text-white px-3 py-2 font-semibold focus:outline-none cursor-pointer">
+              <option value="ALL">All Subjects / Learning Areas</option>
+              <option value="Mathematics">Mathematics</option>
+              <option value="English">English &amp; Set Books</option>
+              <option value="Kiswahili">Kiswahili &amp; Fasihi</option>
+              <option value="Integrated Science">Integrated Science / STEM</option>
+              <option value="Social Studies">Social Studies &amp; Humanities</option>
+              <option value="Agriculture & Nutrition">Agriculture &amp; Nutrition</option>
+            </select>
+
+            <input id="lib-search-input" type="text" oninput="renderLibraryCatalog()" placeholder="Search Grade 10, Schemes, Set Books..." class="rounded-xl bg-white text-slate-900 px-3 py-2 font-medium placeholder-slate-400 focus:outline-none" />
+          </div>
+        </div>
+
+        <!-- Catalog Status Bar -->
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <p class="text-slate-600 font-semibold">Showing <strong id="store-total-count" class="text-slate-900">36</strong> verified CBC/KNEC resources • <strong id="store-entitlement-badge" class="text-emerald-700">4</strong> Unlocked in your account</p>
+          <button onclick="resetLibraryFilters()" class="px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 font-bold text-slate-700 cursor-pointer">
+            Reset Store Filters
+          </button>
+        </div>
+
+        <!-- Store Cards Grid -->
+        <div id="library-catalog-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5"></div>
+      </section>
+
+      <!-- ===================================================================
+           MODULE 2: STRICTLY ROLE-LOCKED, GRADE-GUIDED e-ADMISSION (PP1–G12)
+      =================================================================== -->
+      <section id="mod-admissions" class="module-panel hidden space-y-6">
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-900">Zero-Trust RBAC Enforced</span>
+              <span class="text-xs font-mono text-slate-500">POST /api/v1/admissions/approve-enroll/</span>
+            </div>
+            <h1 class="text-lg sm:text-xl font-extrabold text-slate-900 mt-1">Grade-Guided e-Admission Portal (PP1–Grade 12)</h1>
+            <p class="text-xs text-slate-500">Restricted exclusively to <strong>Admissions Officer</strong> &amp; <strong>Principal</strong>. Enforces age, birth certificate, NEMIS/UPI, KPSEA (G7–G9), KJSEA &amp; CBC Pathway (G10–G12), and KDPA (2019) guardian consent.</p>
+          </div>
+          <div class="flex items-center gap-2 text-xs">
+            <div class="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200">
+              <span class="text-slate-400 block text-[10px] font-bold uppercase">Next Sequential Adm No</span>
+              <span id="next-adm-number-badge" class="font-mono font-extrabold text-emerald-800">ADM-2026-0415</span>
+            </div>
+            <div class="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200">
+              <span class="text-amber-700 block text-[10px] font-bold uppercase">Pending Queue</span>
+              <span id="admission-queue-count" class="font-mono font-extrabold text-amber-900">4 Pending</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 403 FORBIDDEN LOCK SCREEN (For HOD, TEACHER, BURSAR, PARENT, LEARNER) -->
+        <div id="admission-forbidden-view" class="hidden bg-rose-50 border-2 border-rose-300 rounded-3xl p-6 sm:p-10 text-center max-w-3xl mx-auto shadow-sm space-y-4">
+          <div class="w-16 h-16 rounded-2xl bg-rose-600 text-white flex items-center justify-center mx-auto shadow-md">
+            <i data-lucide="shield-alert" class="w-8 h-8"></i>
+          </div>
+          <div class="space-y-1.5">
+            <span class="inline-block px-3 py-1 rounded-full bg-rose-200 text-rose-950 font-mono font-bold text-xs">
+              HTTP 403 FORBIDDEN • ZERO-TRUST RBAC BLOCK
+            </span>
+            <h2 class="text-xl sm:text-2xl font-extrabold text-rose-950">e-Admission Module Strictly Restricted</h2>
+            <p class="text-xs sm:text-sm text-rose-900 max-w-xl mx-auto leading-relaxed">
+              Your active session role (<strong id="forbidden-role-label" class="underline">TEACHER</strong>) does not have <code class="bg-rose-200/80 px-1.5 py-0.5 rounded font-mono text-xs">ADMISSIONS_OFFICER</code> or <code class="bg-rose-200/80 px-1.5 py-0.5 rounded font-mono text-xs">PRINCIPAL</code> privileges.
+            </p>
+          </div>
+          <div class="bg-white/95 border border-rose-200 rounded-2xl p-4 text-left text-xs space-y-1.5 max-w-lg mx-auto">
+            <p class="font-bold text-slate-800 flex items-center gap-1.5">
+              <i data-lucide="lock" class="w-3.5 h-3.5 text-rose-600"></i>
+              Security &amp; KDPA (2019) Compliance Controls Active:
+            </p>
+            <ul class="list-disc pl-5 text-slate-600 space-y-1">
+              <li>Backend endpoints (<code class="font-mono">/api/v1/admissions/*</code>) reject non-admissions roles with <code class="font-mono">403 Forbidden</code>.</li>
+              <li>Minor birth certificates, immunization cards, NEMIS/UPI records, and KPSEA/KJSEA result slips remain sealed.</li>
+              <li>This blocked access attempt has been logged in the immutable <strong>KDPA Audit Stream</strong>.</li>
+            </ul>
+          </div>
+          <div class="pt-2 flex flex-wrap justify-center gap-2">
+            <button onclick="switchRoleToAdmissions()" class="px-4 py-2.5 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-xs shadow cursor-pointer">
+              Switch Role to Admissions Officer
+            </button>
+            <button onclick="switchModule('library')" class="px-4 py-2.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer">
+              Return to Elimu Library Store
+            </button>
+          </div>
+        </div>
+
+        <!-- AUTHORIZED e-ADMISSION WORKSPACE -->
+        <div id="admission-authorized-view" class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+          <div class="xl:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-xs p-5 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <div>
+                <h2 class="text-base font-extrabold text-slate-900">Grade-Guided Learner Intake Wizard (PP1–Grade 12)</h2>
+                <p class="text-xs text-slate-500">Select any grade from PP1 to Grade 12 (including Grade 10 SSS Pathways) to load mandatory criteria.</p>
+              </div>
+              <span id="stage-badge" class="px-3 py-1 rounded-xl bg-emerald-900 text-amber-300 font-bold text-xs">
+                Senior Secondary (Grade 10)
+              </span>
+            </div>
+
+            <form id="grade-guided-admission-form" onsubmit="submitGuidedAdmission(event)" class="space-y-4 text-xs">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block font-bold text-slate-700 mb-1">Target Grade (All 14 Grades) *</label>
+                  <select id="adm-grade-select" onchange="updateAdmissionStageGuidance()" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600 cursor-pointer">
+                    <optgroup label="Pre-Primary (Age 4–5)">
+                      <option value="PP1">PP1 (Pre-Primary 1)</option>
+                      <option value="PP2">PP2 (Pre-Primary 2)</option>
+                    </optgroup>
+                    <optgroup label="Lower Primary (Grade 1–3)">
+                      <option value="Grade 1">Grade 1</option>
+                      <option value="Grade 2">Grade 2</option>
+                      <option value="Grade 3">Grade 3</option>
+                    </optgroup>
+                    <optgroup label="Upper Primary (Grade 4–6)">
+                      <option value="Grade 4">Grade 4</option>
+                      <option value="Grade 5">Grade 5</option>
+                      <option value="Grade 6">Grade 6</option>
+                    </optgroup>
+                    <optgroup label="Junior Secondary (Grade 7–9 • KPSEA)">
+                      <option value="Grade 7">Grade 7 (JSS Entry)</option>
+                      <option value="Grade 8">Grade 8</option>
+                      <option value="Grade 9">Grade 9</option>
+                    </optgroup>
+                    <optgroup label="Senior Secondary (Grade 10–12 • KJSEA & Pathway)">
+                      <option value="Grade 10" selected>Grade 10 (SSS Entry)</option>
+                      <option value="Grade 11">Grade 11</option>
+                      <option value="Grade 12">Grade 12</option>
+                    </optgroup>
+                  </select>
+                </div>
+
+                <div>
+                  <label class="block font-bold text-slate-700 mb-1">Stream &amp; Seat Capacity *</label>
+                  <select id="adm-stream-select" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 font-semibold text-slate-800 focus:outline-none cursor-pointer">
+                    <option value="East">East Stream (39 / 45 seats filled)</option>
+                    <option value="West">West Stream (41 / 45 seats filled)</option>
+                    <option value="North">North Stream (35 / 45 seats filled)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div class="sm:col-span-2">
+                  <label class="block font-bold text-slate-700 mb-1">Learner Full Legal Name *</label>
+                  <input id="adm-learner-name" type="text" required placeholder="e.g. Baraka Kiprop Kamau" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+                </div>
+                <div>
+                  <label class="block font-bold text-slate-700 mb-1">Date of Birth *</label>
+                  <input id="adm-dob" type="date" value="2010-05-14" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 focus:outline-none" />
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block font-bold text-slate-700 mb-1">Parent / Legal Guardian Name *</label>
+                  <input id="adm-guardian-name" type="text" required placeholder="e.g. Grace Wanjiku Kamau" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-900 focus:outline-none" />
+                </div>
+                <div>
+                  <label class="block font-bold text-slate-700 mb-1">Guardian M-Pesa / SMS Phone *</label>
+                  <input id="adm-guardian-phone" type="tel" required value="+254712345678" class="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-slate-900 focus:outline-none" />
+                </div>
+              </div>
+
+              <!-- Dynamic Grade-Specific Requirements Panel -->
+              <div id="dynamic-grade-criteria-box" class="p-4 rounded-2xl bg-amber-50/80 border border-amber-200 space-y-3"></div>
+
+              <!-- Document Magic-Byte & KDPA Consent -->
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="p-3 rounded-xl border border-dashed border-slate-300 bg-slate-50">
+                  <label class="block font-bold text-slate-700 mb-1">Birth Cert / KNEC Slip (PDF/JPG/PNG) *</label>
+                  <input id="adm-doc-file" type="file" accept=".pdf,.jpg,.jpeg,.png" onchange="simulateFileHashCheck(this)" class="w-full text-[11px] text-slate-600 file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:bg-emerald-800 file:text-white file:font-semibold cursor-pointer" />
+                  <p id="adm-file-hash-status" class="text-[10px] font-mono text-emerald-700 mt-1">Magic-byte &amp; SHA-256 validator armed</p>
+                </div>
+
+                <div class="p-3 rounded-xl border border-emerald-200 bg-emerald-50/70 flex flex-col justify-center">
+                  <label class="flex items-start gap-2 cursor-pointer">
+                    <input id="adm-kdpa-consent" type="checkbox" checked required class="mt-0.5 rounded text-emerald-700" />
+                    <span class="text-[11px] text-slate-700 leading-snug">
+                      <strong>KDPA (2019) Minor Consent Signed:</strong> Guardian consents to encrypted NEMIS/UPI &amp; academic record processing.
+                    </span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                <span class="text-[11px] text-slate-500">Saved to <code class="font-mono bg-slate-100 px-1 rounded">protected_media/</code> • TimestampSigner URLs</span>
+                <button type="submit" class="px-5 py-2.5 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-xs shadow cursor-pointer">
+                  Validate &amp; Add to Intake Queue
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <div class="xl:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-xs p-5 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 class="text-base font-extrabold text-slate-900">Intake Pipeline (PP1–Grade 12)</h2>
+                <p class="text-xs text-slate-500">Advance stages or atomically issue <code class="font-mono">ADM-2026-XXXX</code>.</p>
+              </div>
+              <select id="adm-queue-grade-filter" onchange="renderAdmissionsQueue()" class="rounded-xl border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs font-bold text-slate-800 cursor-pointer">
+                <option value="ALL">All Grades (PP1–G12)</option>
+              </select>
+            </div>
+            <div id="admissions-queue-list" class="space-y-3 max-h-[640px] overflow-y-auto pr-1"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================================================================
+           MODULE 3: e-ANALYTICS (7 CHART.JS CHARTS + 14-GRADE CBC HEATMAP)
+      =================================================================== -->
+      <section id="mod-analytics" class="module-panel hidden space-y-6">
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
+          <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+            <div>
+              <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-700">PP1–Grade 12 Academic, Attendance &amp; Financial Telemetry</span>
+              <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900">CBC Mastery &amp; Operations Analytics (7 Charts + Heatmap)</h1>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <select id="ana-scope-select" onchange="updateAnalyticsCharts()" class="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 font-bold text-slate-800 cursor-pointer">
+                <option value="GRADE">Scope: Per-Grade View</option>
+                <option value="SCHOOL">Scope: Total School Roll-Up</option>
+              </select>
+
+              <select id="ana-grade-select" onchange="updateAnalyticsCharts()" class="rounded-xl border border-slate-300 bg-emerald-50 px-3 py-2 font-extrabold text-emerald-950 cursor-pointer"></select>
+
+              <select id="ana-stream-select" onchange="updateAnalyticsCharts()" class="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 font-semibold text-slate-800 cursor-pointer">
+                <option value="ALL">All Streams (East/West/North)</option>
+                <option value="East">East Stream</option>
+                <option value="West">West Stream</option>
+                <option value="North">North Stream</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div class="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200">
+              <span class="text-[11px] font-bold text-emerald-800">CBC Attainment Mean</span>
+              <p id="kpi-mean-score" class="text-xl font-extrabold text-emerald-950 font-mono mt-0.5">76.8% (ME)</p>
+              <span id="kpi-grade-label" class="text-[11px] text-emerald-700">Grade 10 • Term 3</span>
+            </div>
+            <div class="p-3.5 rounded-2xl bg-amber-50 border border-amber-200">
+              <span class="text-[11px] font-bold text-amber-800">Daily Attendance Rate</span>
+              <p class="text-xl font-extrabold text-amber-950 font-mono mt-0.5">96.4%</p>
+              <span class="text-[11px] text-amber-700">Bilingual SMS Alerts Active</span>
+            </div>
+            <div class="p-3.5 rounded-2xl bg-sky-50 border border-sky-200">
+              <span class="text-[11px] font-bold text-sky-800">Term Fee Collection</span>
+              <p class="text-xl font-extrabold text-sky-950 font-mono mt-0.5">86.2%</p>
+              <span class="text-[11px] text-sky-700">M-Pesa Daraja Reconciled</span>
+            </div>
+            <div class="p-3.5 rounded-2xl bg-purple-50 border border-purple-200">
+              <span class="text-[11px] font-bold text-purple-800">Mpesa Till: 323253</span>
+              <p class="text-xl font-extrabold text-purple-950 font-mono mt-0.5">1,640</p>
+              <span class="text-[11px] text-purple-700">20 KES Store Unlocks</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 7 Chart.js Visualizations -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+            <h3 class="text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-3">1. Class / Stream Comparison (Mean Score %)</h3>
+            <div class="h-60"><canvas id="chart-stream-bar"></canvas></div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+            <h3 class="text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-3">2. Multi-Term Progression (Term 1 → Term 2 → Term 3)</h3>
+            <div class="h-60"><canvas id="chart-term-line"></canvas></div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+            <h3 class="text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-3">3. KICD CBC Core Competencies Radar</h3>
+            <div class="h-60"><canvas id="chart-cbc-radar"></canvas></div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+            <h3 class="text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-3">4. CAT 1 vs CAT 2 vs SBA vs End-Term Trajectory</h3>
+            <div class="h-60"><canvas id="chart-cat-trajectory"></canvas></div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+            <h3 class="text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-3">5. Attendance % vs Assessment Score Correlation</h3>
+            <div class="h-60"><canvas id="chart-attendance-scatter"></canvas></div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+              <h3 class="text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-3">6. Fee Collection Status</h3>
+              <div class="h-56"><canvas id="chart-fee-doughnut"></canvas></div>
+            </div>
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+              <h3 class="text-xs font-extrabold text-slate-800 uppercase tracking-wider mb-3">7. Till 323253 Unlocks by Stage</h3>
+              <div class="h-56"><canvas id="chart-store-bar"></canvas></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Complete 14-Grade (PP1–Grade 12) CBC Learning Area Mastery Heatmap -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-extrabold text-slate-900">Complete PP1–Grade 12 CBC Learning Area Mastery Heatmap</h3>
+              <p class="text-xs text-slate-500">All 14 Kenyan CBC grades mapped across core KICD learning areas (<code class="font-mono">EE / ME / AE / BE</code>).</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
+              <span class="px-2 py-0.5 rounded bg-emerald-600 text-white">EE (80–100%)</span>
+              <span class="px-2 py-0.5 rounded bg-emerald-200 text-emerald-950">ME (65–79%)</span>
+              <span class="px-2 py-0.5 rounded bg-amber-200 text-amber-950">AE (50–64%)</span>
+              <span class="px-2 py-0.5 rounded bg-rose-200 text-rose-950">BE (&lt;50%)</span>
+            </div>
+          </div>
+          <div id="cbc-heatmap-container" class="overflow-x-auto"></div>
+        </div>
+      </section>
+
+      <!-- ===================================================================
+           MODULE 4: e-CLASH & RUBRICS (LIVE • ALL 14 GRADES PP1–GRADE 12)
+      =================================================================== -->
+      <section id="mod-assessment" class="module-panel hidden space-y-6">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div class="lg:col-span-7 bg-emerald-950 text-white rounded-3xl p-6 shadow-md space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span class="px-2.5 py-0.5 rounded-full bg-amber-400 text-emerald-950 font-extrabold text-[10px] uppercase">WebSocket /ws/clash/482910/</span>
+                <h2 class="text-lg sm:text-xl font-extrabold mt-1">e-Clash Live Classroom Quiz Arena (PP1–G12)</h2>
+              </div>
+              <div class="flex items-center gap-2">
+                <select id="clash-grade-select" onchange="renderClashArena()" class="rounded-xl bg-emerald-900 border border-emerald-600 text-amber-300 font-bold text-xs px-3 py-1.5 cursor-pointer"></select>
+                <div class="px-3 py-1.5 rounded-xl bg-emerald-900 border border-emerald-700 font-mono text-xs">
+                  PIN: <strong class="text-amber-300">482-910</strong>
+                </div>
+              </div>
+            </div>
+
+            <div class="p-4 rounded-2xl bg-emerald-900/85 border border-emerald-800 space-y-3">
+              <div class="flex items-center justify-between text-xs text-emerald-200">
+                <span id="clash-strand-label">Grade 10 • STEM Physics &amp; Pure Mathematics</span>
+                <span class="font-mono font-bold text-amber-300">Authoritative Server Speed Scoring</span>
+              </div>
+              <p id="clash-question-text" class="font-bold text-sm sm:text-base text-white"></p>
+              <div id="clash-options-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs"></div>
+              <div id="clash-feedback-banner" class="hidden p-3 rounded-xl bg-emerald-950 border border-amber-400/40 text-xs"></div>
+            </div>
+
+            <div class="space-y-2">
+              <p class="text-xs font-bold uppercase tracking-wider text-emerald-300">Real-Time Classroom Leaderboard</p>
+              <div id="clash-leaderboard-list" class="space-y-1.5 text-xs"></div>
+            </div>
+          </div>
+
+          <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
+            <div>
+              <span class="px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-800 font-bold text-[10px] uppercase">Human-in-the-Loop AI Grading</span>
+              <h2 class="text-base font-extrabold text-slate-900 mt-1">CBC Rubric &amp; Teacher Approval Buffer</h2>
+              <p class="text-xs text-slate-500">AI proposes <code class="font-mono">EE / ME / AE / BE</code> ratings across PP1–Grade 12; final scores require teacher sign-off before KNEC CBA export.</p>
+            </div>
+
+            <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 text-xs">
+              <div class="flex items-center justify-between">
+                <span class="font-bold text-slate-900">Kevin Otieno (Grade 10 West • STEM)</span>
+                <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold text-[10px]">Pending Sign-Off</span>
+              </div>
+              <p class="text-slate-600 italic">"Using v = u + at, acceleration a = (25 - 10) / 5 = 3.0 m/s²."</p>
+              <div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-950">
+                <strong>AI Suggested Rating:</strong> 4 / 4 marks (<strong>EE — Exceeding Expectations</strong>).
+              </div>
+              <div class="flex flex-wrap gap-2 pt-1">
+                <button onclick="approveAiGrade()" id="approve-ai-btn" class="flex-1 py-2 px-3 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white font-bold cursor-pointer">
+                  Approve &amp; Publish CBC Grade
+                </button>
+                <button onclick="exportKnecSbaCsv()" class="py-2 px-3 rounded-xl border border-slate-300 hover:bg-slate-100 font-bold text-slate-800 cursor-pointer">
+                  Export KNEC SBA
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================================================================
+           MODULE 5: e-RECORDS & ROLL-CALL (ALL 14 GRADES PP1–GRADE 12)
+      =================================================================== -->
+      <section id="mod-records" class="module-panel hidden space-y-5">
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h1 class="text-lg sm:text-xl font-extrabold text-slate-900">PP1–Grade 12 Learner Directory &amp; Daily Roll-Call</h1>
+              <p class="text-xs text-slate-500">Covers all 14 grades from PP1 to Grade 12. NEMIS/UPI numbers are masked for unauthorized roles per KDPA (2019). Marking a learner <strong>Absent</strong> dispatches an instant bilingual parent SMS.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <select id="records-grade-filter" onchange="renderLearnerRecords()" class="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 font-bold text-slate-800 cursor-pointer">
+                <option value="ALL">All 14 Grades (PP1–G12)</option>
+              </select>
+              <input id="records-search-input" type="text" oninput="renderLearnerRecords()" placeholder="Search name or Adm No..." class="rounded-xl border border-slate-300 px-3 py-2 text-slate-800" />
+            </div>
+          </div>
+
+          <div class="overflow-x-auto border border-slate-200 rounded-xl">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="bg-slate-50 text-[11px] font-bold uppercase text-slate-500 border-b border-slate-200">
+                  <th class="py-2.5 px-3">Adm No</th>
+                  <th class="py-2.5 px-3">Learner Name</th>
+                  <th class="py-2.5 px-3">Grade / Stream</th>
+                  <th class="py-2.5 px-3">CBC Pathway / Stage</th>
+                  <th class="py-2.5 px-3">NEMIS / UPI</th>
+                  <th class="py-2.5 px-3">KDPA</th>
+                  <th class="py-2.5 px-3">Daily Roll-Call</th>
+                </tr>
+              </thead>
+              <tbody id="learner-records-tbody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================================================================
+           MODULE 6: e-TEACHING & TSC (ALL 14 GRADES PP1–GRADE 12)
+      =================================================================== -->
+      <section id="mod-teaching" class="module-panel hidden space-y-5">
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h1 class="text-lg sm:text-xl font-extrabold text-slate-900">TSC Schemes of Work, Lesson Plans &amp; SHA-256 e-Stamp (PP1–G12)</h1>
+              <p class="text-xs text-slate-500">KICD-aligned Schemes &amp; Lesson Plans across Pre-Primary, Primary, Junior Secondary, and Senior Secondary (Grade 10–12) pathways.</p>
+            </div>
+            <div class="flex items-center gap-2 text-xs">
+              <select id="tsc-grade-filter" onchange="renderTscPlans()" class="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 font-bold text-slate-800 cursor-pointer">
+                <option value="ALL">All Grades (PP1–G12)</option>
+              </select>
+              <span class="px-3 py-2 rounded-xl bg-emerald-100 text-emerald-900 font-bold">TPAD2 Ready: 98.4%</span>
+            </div>
+          </div>
+
+          <div id="tsc-lesson-list" class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs"></div>
+        </div>
+      </section>
+
+      <!-- ===================================================================
+           MODULE 7: e-ADMIN & M-PESA (ALL 14 GRADES PP1–GRADE 12)
+      =================================================================== -->
+      <section id="mod-admin" class="module-panel hidden space-y-6">
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h1 class="text-lg sm:text-xl font-extrabold text-slate-900">PP1–Grade 12 Termly Fee Structure, Enrollment &amp; Timetable Matrix</h1>
+              <p class="text-xs text-slate-500">Complete 14-grade financial &amp; operational overview reconciled with M-Pesa Daraja Paybill &amp; <strong>Mpesa Till: 323253</strong>.</p>
+            </div>
+            <button onclick="openMpesaModal('Term 3 Tuition Fee Payment (Grade 10)', 24500)" class="px-3.5 py-2 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-xs cursor-pointer">
+              + Simulate Fee STK Push
+            </button>
+          </div>
+
+          <div class="overflow-x-auto border border-slate-200 rounded-xl">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="bg-slate-50 text-[11px] font-bold uppercase text-slate-500 border-b border-slate-200">
+                  <th class="py-2.5 px-3">Grade</th>
+                  <th class="py-2.5 px-3">CBC Level</th>
+                  <th class="py-2.5 px-3">Enrolled</th>
+                  <th class="py-2.5 px-3">Term Fee (KES)</th>
+                  <th class="py-2.5 px-3">Collected %</th>
+                  <th class="py-2.5 px-3">Master Timetable Slot</th>
+                </tr>
+              </thead>
+              <tbody id="grade-fee-matrix-tbody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
+            <div class="flex items-center justify-between">
+              <h2 class="text-base font-extrabold text-slate-900">M-Pesa Daraja Reconciliation Ledger</h2>
+              <span class="font-mono text-xs font-bold text-amber-800 bg-amber-100 px-2.5 py-1 rounded-lg">Mpesa Till: 323253</span>
+            </div>
+            <div id="mpesa-ledger-list" class="space-y-2 text-xs"></div>
+          </div>
+
+          <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3 text-xs">
+            <h2 class="text-base font-extrabold text-slate-900">Bilingual Guardian SMS Circular (EN / SW)</h2>
+            <textarea id="sms-circular-text" rows="4" class="w-full rounded-xl border border-slate-300 p-3 text-slate-800 focus:outline-none">Dear Parent/Guardian, Term 3 assessments for PP1–Grade 12 begin Monday. Mzazi mpendwa, mitihani ya muhula wa 3 kwa PP1–Gredi ya 12 inaanza Jumatatu. - Mwangaza Academy</textarea>
+            <button onclick="sendBilingualCircular()" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-extrabold cursor-pointer">
+              Dispatch Bilingual SMS (PP1–Grade 12 Guardians)
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================================================================
+           MODULE 8: SECURE DJANGO CODE VAULT & LIVE KDPA AUDIT STREAM
+      =================================================================== -->
+      <section id="mod-backend" class="module-panel hidden space-y-6">
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <span class="px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 font-bold text-[10px] uppercase">Zero #TODO Security Placeholders</span>
+              <h1 class="text-lg sm:text-xl font-extrabold text-slate-900 mt-1">Production-Hardened Django / DRF / Channels Backend Vault</h1>
+              <p class="text-xs text-slate-500">Complete multi-tenant models for all 14 grades (<code class="font-mono">PP1–Grade 12</code>), RBAC lock for <code class="font-mono">ADMISSIONS_OFFICER</code> &amp; <code class="font-mono">PRINCIPAL</code>, stage-specific validators, magic-byte inspection, <code class="font-mono">TimestampSigner</code> URLs, atomic enrollment, and WebSocket <code class="font-mono">e-Clash</code> consumer.</p>
+            </div>
+            <button onclick="copyActiveCodeFile()" class="px-3.5 py-2 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-xs inline-flex items-center gap-1.5 shrink-0 cursor-pointer">
+              <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+              <span>Copy Active File</span>
+            </button>
+          </div>
+
+          <div id="django-file-tabs" class="flex flex-wrap gap-1.5 border-b border-slate-200 pb-3 text-xs"></div>
+
+          <div class="rounded-2xl bg-slate-950 text-slate-100 border border-slate-800 overflow-hidden">
+            <div class="px-4 py-2 bg-slate-900 border-b border-slate-800 flex items-center justify-between text-[11px] font-mono text-slate-400">
+              <span id="active-code-filename">elimu_platform/models.py</span>
+              <span>Python 3.12 • Django 5.1 • DRF • Channels</span>
+            </div>
+            <pre id="active-code-content" class="code-pre p-4 text-[11px] sm:text-xs font-mono leading-relaxed text-emerald-100 max-h-[500px] overflow-y-auto"></pre>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="text-base font-extrabold text-slate-900">Live KDPA (2019) Security AuditLog Stream</h2>
+              <p class="text-xs text-slate-500">Immutable record of every e-Admission access, 403 block, approval, signed URL, and Mpesa Till 323253 unlock.</p>
+            </div>
+            <span class="px-2.5 py-1 rounded-lg bg-slate-900 text-amber-300 font-mono text-[11px] font-bold">APPEND-ONLY</span>
+          </div>
+          <div id="live-audit-log-list" class="space-y-2 max-h-64 overflow-y-auto text-xs"></div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- =========================================================================
+       3. FULL-WIDTH BOTTOM REGULATORY & STORE FOOTER
+  ========================================================================= -->
+  <footer class="w-full bg-emerald-950 text-emerald-100 border-t border-emerald-800 px-4 sm:px-6 py-8 text-xs">
+    <div class="max-w-7xl mx-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 pb-6 border-b border-emerald-800/80">
+      <div class="space-y-2">
+        <div class="flex items-center gap-2">
+          <div class="w-8 h-8 rounded-xl bg-amber-400 text-emerald-950 font-extrabold flex items-center justify-center">EH</div>
+          <span class="font-extrabold text-sm text-white">Elimu Hub × Elimu Library Kenya</span>
+        </div>
+        <p class="text-[11px] text-emerald-200/85 leading-relaxed">
+          Kenya's unified PP1–Grade 12 CBC school ERP, digital resource store, live e-Clash assessment arena, and role-locked e-Admission system.
+        </p>
+        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-900 border border-amber-400/50 font-mono text-[11px] text-amber-300 font-extrabold">
+          <span>Mpesa Till: 323253</span>
+        </div>
+      </div>
+
+      <div class="space-y-1.5">
+        <h4 class="font-extrabold text-white uppercase tracking-wider text-[11px]">Elimu Library Categories</h4>
+        <ul class="space-y-1 text-[11px] text-emerald-200/90">
+          <li><button onclick="switchModule('library'); setLibraryQuickCategory('Schemes of Work')" class="hover:text-amber-300 cursor-pointer">Schemes of Work (PP1–G12)</button></li>
+          <li><button onclick="switchModule('library'); setLibraryQuickCategory('Homework Booklets')" class="hover:text-amber-300 cursor-pointer">Homework Booklets</button></li>
+          <li><button onclick="switchModule('library'); setLibraryQuickCategory('CBC Curriculum Designs')" class="hover:text-amber-300 cursor-pointer">CBC Curriculum Designs</button></li>
+          <li><button onclick="switchModule('library'); setLibraryQuickCategory('JSS Assessments and Exams')" class="hover:text-amber-300 cursor-pointer">JSS Assessments and Exams</button></li>
+          <li><button onclick="switchModule('library'); setLibraryQuickCategory('Senior School Notes')" class="hover:text-amber-300 cursor-pointer">Senior School Notes (Grade 10–12)</button></li>
+          <li><button onclick="switchModule('library'); setLibraryQuickCategory('Primary Exams and Assessments')" class="hover:text-amber-300 cursor-pointer">Primary Exams and Assessments</button></li>
+          <li><button onclick="switchModule('library'); setLibraryQuickCategory('Novels & Set Books')" class="hover:text-amber-300 cursor-pointer">Novels &amp; Set Books (English &amp; Kiswahili)</button></li>
+        </ul>
+      </div>
+
+      <div class="space-y-1.5">
+        <h4 class="font-extrabold text-white uppercase tracking-wider text-[11px]">CBC Grade Bands (PP1–Grade 12)</h4>
+        <ul class="space-y-1 text-[11px] text-emerald-200/90">
+          <li><button onclick="switchModule('library'); onGlobalGradeSync('PP1')" class="hover:text-amber-300 cursor-pointer">Pre-Primary (PP1 – PP2)</button></li>
+          <li><button onclick="switchModule('library'); onGlobalGradeSync('Grade 3')" class="hover:text-amber-300 cursor-pointer">Lower Primary (Grade 1 – Grade 3)</button></li>
+          <li><button onclick="switchModule('library'); onGlobalGradeSync('Grade 6')" class="hover:text-amber-300 cursor-pointer">Upper Primary &amp; KPSEA (Grade 4 – Grade 6)</button></li>
+          <li><button onclick="switchModule('library'); onGlobalGradeSync('Grade 9')" class="hover:text-amber-300 cursor-pointer">Junior Secondary &amp; KJSEA (Grade 7 – Grade 9)</button></li>
+          <li><button onclick="switchModule('library'); onGlobalGradeSync('Grade 10')" class="hover:text-amber-300 font-bold text-amber-300 cursor-pointer">Senior Secondary — Grade 10 (STEM / Arts / Social)</button></li>
+          <li><button onclick="switchModule('library'); onGlobalGradeSync('Grade 12')" class="hover:text-amber-300 cursor-pointer">Senior Secondary &amp; KCSE (Grade 11 – Grade 12)</button></li>
+        </ul>
+      </div>
+
+      <div class="space-y-2">
+        <h4 class="font-extrabold text-white uppercase tracking-wider text-[11px]">Compliance &amp; Cart Checkout</h4>
+        <p class="text-[11px] text-emerald-200/85 leading-relaxed">
+          Aligned with <strong>KICD</strong>, <strong>KNEC CBA/KPSEA/KJSEA/KCSE</strong>, and <strong>TSC TPAD2</strong> standards. Protected under the <strong>Kenya Data Protection Act (2019)</strong>.
+        </p>
+        <div class="flex flex-wrap gap-2 pt-1">
+          <button onclick="openCartDrawer()" class="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-emerald-950 font-extrabold text-[11px] cursor-pointer">
+            View Cart (<span id="footer-cart-count">2</span>)
+          </button>
+          <button onclick="openMpesaModal('Elimu Library Till 323253 Direct', 20)" class="px-3 py-1.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 border border-emerald-700 text-white font-bold text-[11px] cursor-pointer">
+            Pay via Till 323253
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="max-w-7xl mx-auto pt-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-emerald-300">
+      <span>© 2026 Elimu Hub × Elimu Library Kenya • All Rights Reserved</span>
+      <span class="font-mono text-amber-300">Mpesa Till: 323253 • Instant STK Push &amp; Cart Unlock</span>
+    </div>
+  </footer>
+
+  <!-- =========================================================================
+       SLIDE-OVER SHOPPING CART DRAWER (MULTI-ITEM M-PESA TILL 323253 CHECKOUT)
+  ========================================================================= -->
+  <div id="cart-drawer-backdrop" onclick="closeCartDrawer()" class="fixed inset-0 bg-slate-900/65 z-50 hidden"></div>
+  <aside id="cart-drawer" class="fixed top-0 right-0 z-50 h-full w-full max-w-md bg-white border-l border-slate-200 shadow-2xl flex flex-col justify-between transition-transform duration-200 translate-x-full">
+    <div class="px-5 py-4 bg-emerald-950 text-white flex items-center justify-between">
+      <div>
+        <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-amber-400 text-emerald-950">Mpesa Till: 323253</span>
+        <h3 class="font-extrabold text-base mt-1">Elimu Library Resource Cart</h3>
+      </div>
+      <button onclick="closeCartDrawer()" class="p-1.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-emerald-200 hover:text-white cursor-pointer">
+        <i data-lucide="x" class="w-5 h-5"></i>
+      </button>
+    </div>
+
+    <div id="cart-items-container" class="flex-1 overflow-y-auto p-5 space-y-3 text-xs"></div>
+
+    <div class="p-5 border-t border-slate-200 bg-slate-50 space-y-3 text-xs">
+      <div class="flex items-center justify-between">
+        <span class="font-bold text-slate-600">Total Payable (Mpesa Till: 323253)</span>
+        <span id="cart-total-kes" class="text-lg font-extrabold text-emerald-900 font-mono">40 KES</span>
+      </div>
+      <button id="cart-checkout-btn" onclick="checkoutCartViaMpesa()" class="w-full py-3 rounded-xl bg-emerald-800 hover:bg-emerald-900 disabled:opacity-40 text-white font-extrabold shadow cursor-pointer">
+        Checkout Cart via M-Pesa Till 323253
+      </button>
+    </div>
+  </aside>
+
+  <!-- =========================================================================
+       MODAL 1: WATERMARKED 1-PAGE PREVIEW MODAL
+  ========================================================================= -->
+  <div id="preview-modal" class="fixed inset-0 bg-slate-900/75 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl border border-slate-200">
+      <div class="px-5 py-4 bg-emerald-950 text-white flex items-center justify-between">
+        <div>
+          <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-amber-400 text-emerald-950">Watermarked 1-Page Preview</span>
+          <h3 id="preview-modal-title" class="font-bold text-sm mt-1">Resource Preview</h3>
+        </div>
+        <button onclick="closePreviewModal()" class="text-emerald-300 hover:text-white p-1 rounded-lg cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="p-5 space-y-4">
+        <div class="relative rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 p-5 overflow-hidden">
+          <div class="watermark-stamp absolute inset-0 flex items-center justify-center text-center">
+            <span class="text-lg font-extrabold text-slate-400/50 tracking-wider">ELIMU LIBRARY PREVIEW • TILL 323253</span>
+          </div>
+          <div id="preview-modal-sample" class="relative z-10 text-xs text-slate-700 leading-relaxed space-y-2"></div>
+        </div>
+        <div class="flex items-center justify-between gap-2 text-xs">
+          <span id="preview-modal-meta" class="text-slate-500 font-medium"></span>
+          <button id="preview-unlock-cta" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold shadow cursor-pointer">
+            Buy Now (20 KES)
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       MODAL 2: M-PESA DARAJA STK PUSH CHECKOUT MODAL (MPESA TILL: 323253)
+  ========================================================================= -->
+  <div id="mpesa-modal" class="fixed inset-0 bg-slate-900/75 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full overflow-hidden shadow-2xl border border-slate-200">
+      <div class="px-5 py-4 bg-emerald-950 text-white flex items-center justify-between">
+        <div>
+          <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-amber-400 text-emerald-950">Lipa Na M-Pesa • Mpesa Till: 323253</span>
+          <h3 class="font-bold text-base mt-1">Instant STK Push Checkout</h3>
+        </div>
+        <button onclick="closeMpesaModal()" class="text-emerald-300 hover:text-white p-1 rounded-lg cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="p-5 space-y-4 text-xs">
+        <div class="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-between">
+          <div>
+            <span class="text-emerald-700 font-semibold block">Payment Purpose</span>
+            <strong id="mpesa-modal-item" class="text-emerald-950 text-sm">Elimu Library Resource</strong>
+            <span class="block font-mono text-[11px] font-bold text-emerald-800 mt-0.5">Buy Goods • Mpesa Till: 323253</span>
+          </div>
+          <span id="mpesa-modal-amount" class="text-lg font-extrabold text-emerald-900 font-mono">20 KES</span>
+        </div>
+
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Safaricom M-Pesa Phone Number</label>
+          <input id="mpesa-phone-input" type="text" value="254712345678" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 font-mono font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+        </div>
+
+        <div id="mpesa-stk-status" class="hidden p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 font-medium"></div>
+
+        <button onclick="triggerMpesaStkSimulation()" id="mpesa-send-btn" class="w-full py-2.5 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white font-bold shadow cursor-pointer">
+          Send STK Push to Mpesa Till: 323253
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       APPLICATION JAVASCRIPT
+  ========================================================================= -->
+  <script>
+    // ---- output-escaping helpers (XSS defence): every user-typed value shown via innerHTML goes through esc()
+    const esc = v => String(v ?? '').replace(/[&<>"'`]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;','`':'&#96;'}[c]));
+    const clean = (v, max = 60) => String(v ?? '').replace(/[<>"'`&\\]/g, '').trim().slice(0, max);
+    const NAME_RE = /^[A-Za-z][A-Za-z .'-]{2,79}$/;
+
+    const ALL_GRADES = [
+      'PP1', 'PP2',
+      'Grade 1', 'Grade 2', 'Grade 3',
+      'Grade 4', 'Grade 5', 'Grade 6',
+      'Grade 7', 'Grade 8', 'Grade 9',
+      'Grade 10', 'Grade 11', 'Grade 12'
+    ];
+
+    const GRADE_GROUPS = {
+      'Pre-Primary': ['PP1', 'PP2'],
+      'Lower Primary': ['Grade 1', 'Grade 2', 'Grade 3'],
+      'Upper Primary': ['Grade 4', 'Grade 5', 'Grade 6'],
+      'Junior Secondary': ['Grade 7', 'Grade 8', 'Grade 9'],
+      'Senior Secondary': ['Grade 10', 'Grade 11', 'Grade 12']
+    };
+
+    function getGradeBand(grade) {
+      for (const [band, list] of Object.entries(GRADE_GROUPS)) {
+        if (list.includes(grade)) return band;
+      }
+      return 'Junior Secondary';
+    }
+
+    // -------------------------------------------------------------------------
+    // 1. PRODUCTION-HARDENED DJANGO CODE FILES
+    // -------------------------------------------------------------------------
+    const djangoCodeFiles = {
+      'models.py': `import uuid
+from decimal import Decimal
+from django.conf import settings
+from django.db import models, transaction
+from django.utils import timezone
+
+
+class GradeLevel(models.TextChoices):
+    PP1 = "PP1", "Pre-Primary 1"
+    PP2 = "PP2", "Pre-Primary 2"
+    G1 = "Grade 1", "Grade 1"
+    G2 = "Grade 2", "Grade 2"
+    G3 = "Grade 3", "Grade 3"
+    G4 = "Grade 4", "Grade 4"
+    G5 = "Grade 5", "Grade 5"
+    G6 = "Grade 6", "Grade 6"
+    G7 = "Grade 7", "Grade 7 (JSS)"
+    G8 = "Grade 8", "Grade 8 (JSS)"
+    G9 = "Grade 9", "Grade 9 (JSS)"
+    G10 = "Grade 10", "Grade 10 (SSS)"
+    G11 = "Grade 11", "Grade 11 (SSS)"
+    G12 = "Grade 12", "Grade 12 (SSS)"
+
+
+class SchoolTenant(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    name = models.CharField(max_length=180)
+    knec_code = models.CharField(max_length=20, unique=True)
+    mpesa_till = models.CharField(max_length=16, default="323253")
+    next_admission_seq = models.PositiveIntegerField(default=415)
+
+
+class TenantMembership(models.Model):
+    class Role(models.TextChoices):
+        ADMISSIONS_OFFICER = "ADMISSIONS_OFFICER", "Admissions Officer"
+        PRINCIPAL = "PRINCIPAL", "Principal"
+        HOD = "HOD", "Head of Department"
+        TEACHER = "TEACHER", "Teacher"
+        BURSAR = "BURSAR", "School Bursar"
+        PARENT = "PARENT", "Parent / Guardian"
+        LEARNER = "LEARNER", "Learner"
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    tenant = models.ForeignKey(SchoolTenant, on_delete=models.CASCADE)
+    role = models.CharField(max_length=32, choices=Role.choices)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        unique_together = ("user", "tenant")
+
+
+class LearnerProfile(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    tenant = models.ForeignKey(SchoolTenant, on_delete=models.CASCADE)
+    admission_number = models.CharField(max_length=32)
+    full_name = models.CharField(max_length=160)
+    date_of_birth = models.DateField()
+    grade = models.CharField(max_length=16, choices=GradeLevel.choices)
+    stream = models.CharField(max_length=32, default="East")
+    nemis_upi = models.CharField(max_length=32, blank=True, default="")
+    cbc_pathway = models.CharField(max_length=64, blank=True, default="")
+    guardian_name = models.CharField(max_length=160)
+    guardian_phone = models.CharField(max_length=20)
+    kdpa_consent_signed = models.BooleanField(default=False)
+    fee_balance_kes = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0.00"))
+
+    class Meta:
+        unique_together = ("tenant", "admission_number")
+
+
+class AdmissionApplication(models.Model):
+    class Status(models.TextChoices):
+        SUBMITTED = "SUBMITTED", "Submitted"
+        DOCUMENT_VERIFIED = "DOCUMENT_VERIFIED", "Documents Verified"
+        INTERVIEW_OR_PLACEMENT_REVIEW = "INTERVIEW_OR_PLACEMENT_REVIEW", "Interview / Placement Review"
+        APPROVED_ENROLLED = "APPROVED_ENROLLED", "Approved & Enrolled"
+        REJECTED = "REJECTED", "Rejected"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    tenant = models.ForeignKey(SchoolTenant, on_delete=models.CASCADE)
+    applicant_full_name = models.CharField(max_length=160)
+    date_of_birth = models.DateField()
+    target_grade = models.CharField(max_length=16, choices=GradeLevel.choices)
+    preferred_stream = models.CharField(max_length=32, default="East")
+    immunization_verified = models.BooleanField(default=False)
+    transfer_letter_verified = models.BooleanField(default=False)
+    nemis_upi = models.CharField(max_length=32, blank=True, default="")
+    kpsea_assessment_index = models.CharField(max_length=32, blank=True, default="")
+    kjsea_assessment_index = models.CharField(max_length=32, blank=True, default="")
+    senior_pathway = models.CharField(max_length=48, blank=True, default="")
+    guardian_name = models.CharField(max_length=160)
+    guardian_phone = models.CharField(max_length=20)
+    kdpa_consent_signed = models.BooleanField(default=False)
+    protected_document_path = models.CharField(max_length=255)
+    document_sha256 = models.CharField(max_length=64)
+    status = models.CharField(max_length=36, choices=Status.choices, default=Status.SUBMITTED)
+    enrolled_learner = models.OneToOneField(LearnerProfile, null=True, blank=True, on_delete=models.SET_NULL)
+
+    @transaction.atomic
+    def approve_and_enroll(self, officer_user):
+        if self.status == self.Status.APPROVED_ENROLLED and self.enrolled_learner:
+            return self.enrolled_learner
+        tenant_locked = SchoolTenant.objects.select_for_update().get(pk=self.tenant_id)
+        adm_no = f"ADM-{timezone.now().year}-{tenant_locked.next_admission_seq:04d}"
+        tenant_locked.next_admission_seq += 1
+        tenant_locked.save(update_fields=["next_admission_seq"])
+        learner = LearnerProfile.objects.create(
+            tenant=tenant_locked,
+            admission_number=adm_no,
+            full_name=self.applicant_full_name,
+            date_of_birth=self.date_of_birth,
+            grade=self.target_grade,
+            stream=self.preferred_stream,
+            nemis_upi=self.nemis_upi or f"UPI-QUEUED-{tenant_locked.next_admission_seq}",
+            cbc_pathway=self.senior_pathway,
+            guardian_name=self.guardian_name,
+            guardian_phone=self.guardian_phone,
+            kdpa_consent_signed=self.kdpa_consent_signed,
+            fee_balance_kes=Decimal("18500.00"),
+        )
+        self.status = self.Status.APPROVED_ENROLLED
+        self.enrolled_learner = learner
+        self.save(update_fields=["status", "enrolled_learner"])
+        return learner
+
+
+class ResourceEntitlement(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    resource_code = models.CharField(max_length=48)
+    mpesa_receipt = models.CharField(max_length=32)
+    till_number = models.CharField(max_length=16, default="323253")
+    unlocked_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ("user", "resource_code")
+`,
+      'permissions.py': `from rest_framework.permissions import BasePermission
+from .models import TenantMembership
+
+
+class IsAdmissionsOfficerOrPrincipal(BasePermission):
+    """
+    Strictly locks /api/v1/admissions/* to ADMISSIONS_OFFICER and PRINCIPAL
+    within the active SchoolTenant. Returns 403 Forbidden for all other roles.
+    """
+    ALLOWED_ROLES = {
+        TenantMembership.Role.ADMISSIONS_OFFICER,
+        TenantMembership.Role.PRINCIPAL,
+    }
+
+    def has_permission(self, request, view):
+        user = getattr(request, "user", None)
+        if not user or not user.is_authenticated:
+            return False
+        tenant_id = request.headers.get("X-Tenant-ID")
+        membership = TenantMembership.objects.filter(
+            user=user, tenant_id=tenant_id, is_active=True
+        ).first()
+        if not membership or membership.role not in self.ALLOWED_ROLES:
+            return False
+        request.active_membership = membership
+        return True
+`,
+      'validators.py': `import hashlib
+from django.core.exceptions import ValidationError
+
+ALLOWED_MAGIC = {
+    b"%PDF-": "application/pdf",
+    b"\\xff\\xd8\\xff": "image/jpeg",
+    b"\\x89PNG\\r\\n\\x1a\\n": "image/png",
+}
+
+
+def validate_admission_document_bytes(uploaded_file):
+    if uploaded_file.size > 5 * 1024 * 1024:
+        raise ValidationError("Max document size is 5 MB.")
+    header = uploaded_file.read(16)
+    uploaded_file.seek(0)
+    if not any(header.startswith(sig) for sig in ALLOWED_MAGIC):
+        raise ValidationError("Rejected file: invalid PDF/JPEG/PNG magic bytes.")
+    digest = hashlib.sha256()
+    for chunk in uploaded_file.chunks():
+        digest.update(chunk)
+    uploaded_file.seek(0)
+    return digest.hexdigest()
+
+
+def validate_grade_guided_admission(data: dict):
+    grade = data.get("target_grade")
+    if not data.get("kdpa_consent_signed"):
+        raise ValidationError("Signed KDPA (2019) guardian consent is mandatory.")
+    if grade in {"PP1", "PP2"} and not data.get("immunization_verified"):
+        raise ValidationError(f"{grade} requires MCH immunization & health verification.")
+    elif grade in {"Grade 1", "Grade 2", "Grade 3", "Grade 4", "Grade 5", "Grade 6"}:
+        if grade != "Grade 1" and not data.get("transfer_letter_verified"):
+            raise ValidationError(f"{grade} requires previous school transfer clearance.")
+    elif grade in {"Grade 7", "Grade 8", "Grade 9"}:
+        if not data.get("kpsea_assessment_index") or not data.get("nemis_upi"):
+            raise ValidationError(f"{grade} requires KNEC KPSEA index and NEMIS/UPI.")
+    elif grade in {"Grade 10", "Grade 11", "Grade 12"}:
+        if not data.get("kjsea_assessment_index") or data.get("senior_pathway") not in {"STEM", "SOCIAL_SCIENCES", "ARTS_SPORTS"}:
+            raise ValidationError(f"{grade} requires KJSEA result index and Senior CBC Pathway.")
+`,
+      'views.py': `from pathlib import Path
+from django.conf import settings
+from django.core.signing import TimestampSigner
+from rest_framework import viewsets
+from rest_framework.decorators import action
+from rest_framework.response import Response
+from .models import AdmissionApplication
+from .permissions import IsAdmissionsOfficerOrPrincipal
+
+PROTECTED_ROOT = Path(settings.BASE_DIR) / "protected_media"
+signer = TimestampSigner(salt="elimu-protected-admissions")
+
+
+class AdmissionApplicationViewSet(viewsets.ModelViewSet):
+    permission_classes = [IsAdmissionsOfficerOrPrincipal]
+
+    def get_queryset(self):
+        return AdmissionApplication.objects.filter(tenant_id=self.request.active_membership.tenant_id)
+
+    @action(detail=True, methods=["post"], url_path="approve-enroll")
+    def approve_enroll(self, request, pk=None):
+        app = self.get_object()
+        learner = app.approve_and_enroll(request.user)
+        return Response({"admission_number": learner.admission_number, "grade": learner.grade})
+`,
+      'consumers.py': `import json, time
+from channels.generic.websocket import AsyncWebsocketConsumer
+
+
+class EClashQuizConsumer(AsyncWebsocketConsumer):
+    async def connect(self):
+        self.pin = self.scope["url_route"]["kwargs"]["pin"]
+        self.group = f"eclash_{self.pin}"
+        self.started_at = time.monotonic()
+        await self.channel_layer.group_add(self.group, self.channel_name)
+        await self.accept()
+
+    async def receive(self, text_data):
+        data = json.loads(text_data)
+        if data.get("type") == "SUBMIT_ANSWER":
+            elapsed = max(0.1, time.monotonic() - self.started_at)
+            pts = max(500, int(1000 - elapsed * 35)) if data.get("is_correct") else 0
+            await self.channel_layer.group_send(
+                self.group,
+                {"type": "broadcast", "payload": {"learner": data.get("learner"), "points": pts}},
+            )
+
+    async def broadcast(self, event):
+        await self.send(text_data=json.dumps(event["payload"]))
+`,
+      'urls.py': `from django.urls import path, include
+from rest_framework.routers import DefaultRouter
+from .views import AdmissionApplicationViewSet
+
+router = DefaultRouter()
+router.register(r"admissions", AdmissionApplicationViewSet, basename="admissions")
+
+urlpatterns = [
+    path("api/v1/", include(router.urls)),
+]
+`
+    };
+
+    // -------------------------------------------------------------------------
+    // 2. APPLICATION STATE & FULL 14-GRADE DATASETS (PP1 – GRADE 12)
+    // -------------------------------------------------------------------------
+    const state = {
+      role: 'ADMISSIONS_OFFICER',
+      activeModule: 'library',
+      nextAdmSeq: 415,
+      activeDjangoFile: 'models.py',
+      entitlements: new Set(['res-pp1', 'res-g4', 'res-g7', 'res-g10']),
+      cart: ['res-g10b', 'res-g11b'],
+      pendingUnlockResourceIds: [],
+      pendingMpesaAmount: 20,
+
+      admissions: [
+        {
+          id: 'APP-905',
+          name: 'Talia Wambui Njoroge',
+          grade: 'PP1',
+          stream: 'East',
+          criteriaSummary: 'Birth Cert: BC-2021-441029 • Age 4.4 yrs • MCH Immunization Verified',
+          status: 'DOCUMENT_VERIFIED',
+          admNo: null
+        },
+        {
+          id: 'APP-906',
+          name: 'Baraka Kiprop Kamau',
+          grade: 'Grade 7',
+          stream: 'East',
+          criteriaSummary: 'KPSEA: 20401912088 (394/500) • NEMIS UPI: J882910K',
+          status: 'INTERVIEW_OR_PLACEMENT_REVIEW',
+          admNo: null
+        },
+        {
+          id: 'APP-907',
+          name: 'Amina Hassan Mohamed',
+          grade: 'Grade 10',
+          stream: 'East',
+          criteriaSummary: 'KJSEA: 2026-99104 (426/500) • Pathway: STEM (Pure Sciences & CS) • Boarding',
+          status: 'DOCUMENT_VERIFIED',
+          admNo: null
+        },
+        {
+          id: 'APP-908',
+          name: 'Brian Mutua Musyoka',
+          grade: 'Grade 4',
+          stream: 'West',
+          criteriaSummary: 'UPI: B773190M • Transfer Letter: Machakos Primary (Cleared)',
+          status: 'SUBMITTED',
+          admNo: null
+        }
+      ],
+
+      // 36 Elimu Library Store resources covering PP1–Grade 12 (with dedicated Grade 10 items) & all 7 collections
+      libraryResources: [
+        { id: 'res-pp1', title: 'PP1 Term 3 Number Work & Language Readiness Homework Booklet', level: 'Pre-Primary', grade: 'PP1', category: 'Homework Booklets', subject: 'Mathematics', price: 20, pages: 18, excerpt: 'PP1 HOMEWORK BOOKLET: Count the Kenyan mangoes (1–10) and colour the big elephant...' },
+        { id: 'res-pp1b', title: '2026 PP1 KICD CBC Curriculum Design & Assessment Rubric', level: 'Pre-Primary', grade: 'PP1', category: 'CBC Curriculum Designs', subject: 'Integrated Science', price: 20, pages: 24, excerpt: 'KICD CBC CURRICULUM DESIGN PP1: Strands, Sub-Strands, Specific Learning Outcomes & Core Competencies...' },
+        { id: 'res-pp2', title: 'PP2 Pre-Primary Holiday Homework Booklet & Phonics Workbook', level: 'Pre-Primary', grade: 'PP2', category: 'Homework Booklets', subject: 'English', price: 20, pages: 22, excerpt: 'PP2 PHONICS & HOMEWORK: Blending consonant-vowel-consonant words and Kenyan domestic animals...' },
+        { id: 'res-pp2b', title: '2026 PP2 Term 3 Schemes of Work & Lesson Plans Bundle', level: 'Pre-Primary', grade: 'PP2', category: 'Schemes of Work', subject: 'Mathematics', price: 20, pages: 16, excerpt: 'WEEK 1 LESSON 1: Sorting & Grouping objects by colour, size, and shape...' },
+        { id: 'res-g1', title: 'Grade 1 KICD CBC Curriculum Design — Literacy, Phonics & Kiswahili', level: 'Lower Primary', grade: 'Grade 1', category: 'CBC Curriculum Designs', subject: 'English', price: 20, pages: 28, excerpt: 'KICD GRADE 1 CURRICULUM DESIGN: Listening & Speaking — Polite greetings and classroom vocabulary...' },
+        { id: 'res-g1b', title: '2026 Grade 1 Term 3 Primary Exams and Assessments + Marking Scheme', level: 'Lower Primary', grade: 'Grade 1', category: 'Primary Exams and Assessments', subject: 'Mathematics', price: 20, pages: 14, excerpt: 'PRIMARY ASSESSMENT G1: 1. Add 14 + 5 = ___  2. Kamau has 12 pencils and gives 4 to Amina...' },
+        { id: 'res-g2', title: 'Gredi ya 2 Kiswahili Homework Booklet — Kazi ya Likizo na Mazoezi', level: 'Lower Primary', grade: 'Grade 2', category: 'Homework Booklets', subject: 'Kiswahili', price: 20, pages: 20, excerpt: 'SEHEMU A: Andika wingi wa maneno: (a) kitabu -> vitabu (b) mtoto -> watoto...' },
+        { id: 'res-g2b', title: '2026 Grade 2 Term 3 Schemes of Work (All Learning Areas)', level: 'Lower Primary', grade: 'Grade 2', category: 'Schemes of Work', subject: 'Social Studies', price: 20, pages: 26, excerpt: 'WEEK 2: Our School Neighbourhood — Physical features and safety rules...' },
+        { id: 'res-g3', title: 'Grade 3 Primary Exams and Assessments — KNEC Key Stage Mathematics', level: 'Lower Primary', grade: 'Grade 3', category: 'Primary Exams and Assessments', subject: 'Mathematics', price: 20, pages: 18, excerpt: 'PRIMARY KEY STAGE EXAM G3: Write 486 in words and divide 36 mangoes among 4 children...' },
+        { id: 'res-g3b', title: 'Grade 3 KICD CBC Curriculum Design — Environmental & Hygiene Activities', level: 'Lower Primary', grade: 'Grade 3', category: 'CBC Curriculum Designs', subject: 'Integrated Science', price: 20, pages: 24, excerpt: 'KICD DESIGN G3: Soil Types (Loam, Clay, Sand) and Water Conservation at Home...' },
+        { id: 'res-g4', title: 'Grade 4 Social Studies Homework Booklet & County Map Exercises', level: 'Upper Primary', grade: 'Grade 4', category: 'Homework Booklets', subject: 'Social Studies', price: 20, pages: 28, excerpt: 'HOMEWORK BOOKLET G4: Physical Features in Our County — Rivers, hills, plains & compass directions...' },
+        { id: 'res-g4b', title: '2026 Grade 4 Term 3 Primary Exams and Assessments — Agriculture', level: 'Upper Primary', grade: 'Grade 4', category: 'Primary Exams and Assessments', subject: 'Agriculture & Nutrition', price: 20, pages: 16, excerpt: '1. State three methods of conserving water in a school kitchen garden...' },
+        { id: 'res-g5', title: 'Grade 5 KICD CBC Curriculum Design — Science, Technology & Agriculture', level: 'Upper Primary', grade: 'Grade 5', category: 'CBC Curriculum Designs', subject: 'Integrated Science', price: 20, pages: 32, excerpt: 'KICD DESIGN G5: Matter — States of matter, changes of state, and mixtures...' },
+        { id: 'res-g5b', title: '2026 Grade 5 Term 3 Schemes of Work & Assessment Rubrics', level: 'Upper Primary', grade: 'Grade 5', category: 'Schemes of Work', subject: 'Mathematics', price: 20, pages: 24, excerpt: 'WEEK 1: Fractions, Decimals & Area of Rectangles — KICD Strand 1.4...' },
+        { id: 'res-g6', title: '2026 KPSEA Grade 6 Primary Exams and Assessments (Maths, Science & English)', level: 'Upper Primary', grade: 'Grade 6', category: 'Primary Exams and Assessments', subject: 'Mathematics', price: 20, pages: 36, excerpt: 'KPSEA PRIMARY EXAM PAPER 1: Find the LCM of 12, 18, and 24. Calculate perimeter...' },
+        { id: 'res-g6b', title: 'Grade 6 KPSEA Holiday Homework Booklet & Integrated Science Revision', level: 'Upper Primary', grade: 'Grade 6', category: 'Homework Booklets', subject: 'Integrated Science', price: 20, pages: 32, excerpt: 'KPSEA HOMEWORK BOOKLET: Human circulatory system, fibrous vs tap roots...' },
+        { id: 'res-g7', title: 'Grade 7 JSS Assessments and Exams — Integrated Science Lab & Theory', level: 'Junior Secondary', grade: 'Grade 7', category: 'JSS Assessments and Exams', subject: 'Integrated Science', price: 20, pages: 28, excerpt: 'JSS ASSESSMENT G7: Laboratory Hazard Symbols, Pipettes, Burettes & SI Units...' },
+        { id: 'res-g7b', title: '2026 Grade 7 KICD CBC Curriculum Design — Mathematics & Pre-Technical', level: 'Junior Secondary', grade: 'Grade 7', category: 'CBC Curriculum Designs', subject: 'Mathematics', price: 20, pages: 34, excerpt: 'KICD JSS CURRICULUM DESIGN G7: Algebra, Linear Equations & Geometric Construction...' },
+        { id: 'res-g7c', title: 'Grade 7 English Junior School Novel & Class Reader Guide + Comprehension', level: 'Junior Secondary', grade: 'Grade 7', category: 'Novels & Set Books', subject: 'English', price: 20, pages: 26, excerpt: 'JSS ENGLISH NOVEL GUIDE G7: Plot summary, character traits, themes & chapter-by-chapter questions...' },
+        { id: 'res-g8', title: '2026 Grade 8 Schemes of Work — Agriculture & Integrated Science (TSC)', level: 'Junior Secondary', grade: 'Grade 8', category: 'Schemes of Work', subject: 'Agriculture & Nutrition', price: 20, pages: 20, excerpt: 'WEEK 1: Soil Conservation Measures — Contour bunds & mulching practicals...' },
+        { id: 'res-g8b', title: 'Grade 8 JSS Assessments and Exams — Kiswahili Fasihi & Lugha + Mwongozo', level: 'Junior Secondary', grade: 'Grade 8', category: 'JSS Assessments and Exams', subject: 'Kiswahili', price: 20, pages: 18, excerpt: 'MTIHANI WA JSS GREDI YA 8: Ufahamu, Sarufi na Matumizi ya Lugha...' },
+        { id: 'res-g8c', title: 'Grade 8 JSS Holiday Homework Booklet — All Core Learning Areas', level: 'Junior Secondary', grade: 'Grade 8', category: 'Homework Booklets', subject: 'Mathematics', price: 20, pages: 30, excerpt: 'JSS HOMEWORK BOOKLET G8: Algebraic Expressions, Surface Area & Integrated Science Tasks...' },
+        { id: 'res-g8d', title: 'Gredi ya 8 Riwaya na Hadithi Fupi za Kiswahili — Mwongozo wa Fasihi JSS', level: 'Junior Secondary', grade: 'Grade 8', category: 'Novels & Set Books', subject: 'Kiswahili', price: 20, pages: 28, excerpt: 'MWONGOZO WA RIWAYA (GREDI YA 8): Dhamira, wahusika, mbinu za lugha na maswali ya marudio...' },
+        { id: 'res-g9', title: '2026 KJSEA Grade 9 JSS Assessments and Exams — National Mock Series 1', level: 'Junior Secondary', grade: 'Grade 9', category: 'JSS Assessments and Exams', subject: 'Integrated Science', price: 20, pages: 38, excerpt: 'KJSEA JSS MOCK EXAM G9: Solve simultaneous equations 2x + 3y = 13 and 3x - y = 3...' },
+        { id: 'res-g9b', title: 'KJSEA Grade 9 KICD CBC Curriculum Design & SBA Practical Guide', level: 'Junior Secondary', grade: 'Grade 9', category: 'CBC Curriculum Designs', subject: 'Social Studies', price: 20, pages: 40, excerpt: 'KICD JSS DESIGN G9: Constitution of Kenya, Human Rights & Regional Integration (EAC)...' },
+        { id: 'res-g10', title: 'Grade 10 Senior School Notes — STEM Pathway Pure Mathematics & Physics', level: 'Senior Secondary', grade: 'Grade 10', category: 'Senior School Notes', subject: 'Mathematics', price: 20, pages: 44, excerpt: 'SENIOR SCHOOL NOTES G10 (STEM): Vectors in 2D, Kinematics & Vernier Calliper zero errors...' },
+        { id: 'res-g10b', title: '2026 Grade 10 Social Sciences & Arts Pathway Schemes of Work (TSC)', level: 'Senior Secondary', grade: 'Grade 10', category: 'Schemes of Work', subject: 'Social Studies', price: 20, pages: 26, excerpt: 'GRADE 10 SSS PATHWAY SCHEMES OF WORK: History, Citizenship & Global Economic Systems...' },
+        { id: 'res-g10c', title: 'Grade 10 KICD CBC Curriculum Design — Senior School Pathways (STEM / Arts)', level: 'Senior Secondary', grade: 'Grade 10', category: 'CBC Curriculum Designs', subject: 'Integrated Science', price: 20, pages: 42, excerpt: 'KICD GRADE 10 CURRICULUM DESIGN: Pathway Subject Combinations, Core Competencies & SBA...' },
+        { id: 'res-g10d', title: 'Grade 10 Senior School Homework Booklet — English, Kiswahili & Core Math', level: 'Senior Secondary', grade: 'Grade 10', category: 'Homework Booklets', subject: 'English', price: 20, pages: 32, excerpt: 'GRADE 10 SSS HOMEWORK BOOKLET: Functional writing, comprehension & quadratic functions...' },
+        { id: 'res-g11', title: 'Grade 11 Senior School Notes — Biology & Chemistry Practicals + Theory', level: 'Senior Secondary', grade: 'Grade 11', category: 'Senior School Notes', subject: 'Integrated Science', price: 20, pages: 34, excerpt: 'SENIOR SCHOOL NOTES G11: Titration of 0.1M NaOH against H2SO4 & Food Test Rubrics...' },
+        { id: 'res-g11b', title: 'English Set Books Guide: Fathers of Nations & The Samaritan (Essays + Answers)', level: 'Senior Secondary', grade: 'Grade 11', category: 'Novels & Set Books', subject: 'English', price: 20, pages: 42, excerpt: 'ENGLISH SET BOOKS GUIDE: Chapter summaries, character analysis & 20-mark essay plans for Fathers of Nations & The Samaritan...' },
+        { id: 'res-g11c', title: 'Vitabu Teule vya Kiswahili: Bembea ya Maisha & Nguu za Jadi (Mwongozo Kamili)', level: 'Senior Secondary', grade: 'Grade 11', category: 'Novels & Set Books', subject: 'Kiswahili', price: 20, pages: 40, excerpt: 'MWONGOZO WA FASIHI (KISWAHILI): Uchambuzi wa maudhui, wahusika, fani na maswali ya insha kwa Bembea ya Maisha na Nguu za Jadi...' },
+        { id: 'res-g12', title: '2026 KCSE Grade 12 Top National Schools Joint Mock + Marking Schemes', level: 'Senior Secondary', grade: 'Grade 12', category: 'KNEC Past Paper', subject: 'Mathematics', price: 20, pages: 48, excerpt: 'KCSE JOINT MOCK PAPER 1 & 2: Calculus, Matrices, Vectors & Probability...' },
+        { id: 'res-g12b', title: 'Grade 12 Senior School Notes — Complete KCSE Revision Compendium', level: 'Senior Secondary', grade: 'Grade 12', category: 'Senior School Notes', subject: 'Kiswahili', price: 20, pages: 36, excerpt: 'SENIOR SCHOOL NOTES G12: Muhtasari wa Fasihi Simulizi, Riwaya na Tamthilia...' },
+        { id: 'res-g12c', title: 'A Silent Song & Mapambazuko ya Machweo — Dual English & Kiswahili Short Stories Guide', level: 'Senior Secondary', grade: 'Grade 12', category: 'Novels & Set Books', subject: 'English', price: 20, pages: 46, excerpt: 'DUAL SET BOOK GUIDE (ENGLISH & KISWAHILI): Complete thematic & stylistic analysis of A Silent Song and Mapambazuko ya Machweo...' }
+      ],
+
+      learners: [
+        { adm: 'ADM-2026-0101', name: 'Samuel Mwangi Kariuki', grade: 'PP1', stream: 'East', stage: 'Pre-Primary', upi: 'P102938S', status: 'PRESENT' },
+        { adm: 'ADM-2026-0118', name: 'Hope Wanjiru Kamau', grade: 'PP2', stream: 'West', stage: 'Pre-Primary', upi: 'P204819H', status: 'PRESENT' },
+        { adm: 'ADM-2026-0142', name: 'Joy Akinyi Omondi', grade: 'Grade 1', stream: 'East', upi: 'L109482J', status: 'PRESENT' },
+        { adm: 'ADM-2026-0167', name: 'Daniel Kiprop Rotich', grade: 'Grade 2', stream: 'North', upi: 'L209184D', status: 'PRESENT' },
+        { adm: 'ADM-2026-0195', name: 'Esther Mwikali Ndunda', grade: 'Grade 3', stream: 'West', upi: 'L308471E', status: 'PRESENT' },
+        { adm: 'ADM-2026-0411', name: 'Brian Mutua Musyoka', grade: 'Grade 4', stream: 'East', upi: 'B773190M', status: 'PRESENT' },
+        { adm: 'ADM-2026-0244', name: 'Abigail Moraa Nyabuto', grade: 'Grade 5', stream: 'North', upi: 'U509281A', status: 'PRESENT' },
+        { adm: 'ADM-2026-0279', name: 'Victor Ochieng Onyango', grade: 'Grade 6', stream: 'East', upi: 'U609182V', status: 'PRESENT' },
+        { adm: 'ADM-2026-0312', name: 'Zawadi Chepkoech', grade: 'Grade 7', stream: 'North', upi: 'R882104Z', status: 'PRESENT' },
+        { adm: 'ADM-2026-0412', name: 'Faith Njeri Wambui', grade: 'Grade 8', stream: 'West', upi: 'K901284F', status: 'PRESENT' },
+        { adm: 'ADM-2026-0341', name: 'Ian Kiptoo Cheruiyot', grade: 'Grade 9', stream: 'East', upi: 'J904812I', status: 'PRESENT' },
+        { adm: 'ADM-2026-0354', name: 'Kevin Otieno Odhiambo', grade: 'Grade 10', stream: 'West', upi: 'N441920K', status: 'PRESENT' },
+        { adm: 'ADM-2026-0413', name: 'Kelvin Maina Githae', grade: 'Grade 11', stream: 'North', upi: 'S110948K', status: 'PRESENT' },
+        { adm: 'ADM-2026-0414', name: 'Mercy Chebet Koech', grade: 'Grade 12', stream: 'East', upi: 'S551920M', status: 'PRESENT' }
+      ],
+
+      tscPlans: [
+        { id: 'LP-101', teacher: 'Tr. Lucy Wanjiku', grade: 'PP1', subject: 'Number & Language Activities', strand: 'Sorting, Grouping & Phonics', stamped: true, hash: 'sha256:1a9c4e23bd5b727046a9e3b4...' },
+        { id: 'LP-102', teacher: 'Tr. Grace Mutheu', grade: 'PP2', subject: 'Environmental Activities', strand: 'Domestic Animals & Hygiene', stamped: true, hash: 'sha256:2b8d5f19ce4a812093b1d4c2...' },
+        { id: 'LP-103', teacher: 'Mr. Peter Njoroge', grade: 'Grade 2', subject: 'Kiswahili', strand: 'Kusoma na Kuandika Maneno', stamped: true, hash: 'sha256:3c7e6a81df3b904182c5e1a9...' },
+        { id: 'LP-104', teacher: 'Md. Rose Auma', grade: 'Grade 4', subject: 'Social Studies', strand: 'Physical Features in Our County', stamped: true, hash: 'sha256:4d6f7b92ea2c815273d6f2b8...' },
+        { id: 'LP-105', teacher: 'Mr. Joseph Kamau', grade: 'Grade 6', subject: 'Mathematics (KPSEA)', strand: 'Fractions, LCM & Perimeter', stamped: false, hash: null },
+        { id: 'LP-106', teacher: 'Md. Beatrice Akinyi', grade: 'Grade 8', subject: 'Integrated Science', strand: 'Mixtures & Separation Techniques', stamped: true, hash: 'sha256:9d4e1e23bd5b727046a9e3b4...' },
+        { id: 'LP-107', teacher: 'Mr. Samuel Rono', grade: 'Grade 9', subject: 'Pre-Technical (KJSEA)', strand: 'Geometric Construction & CAD', stamped: false, hash: null },
+        { id: 'LP-108', teacher: 'Mr. David Kipchoge', grade: 'Grade 10', subject: 'STEM Pure Mathematics', strand: 'Vectors & Scalar Quantities', stamped: true, hash: 'sha256:7f1a2b3c4d5e6f7a8b9c0d1e...' },
+        { id: 'LP-109', teacher: 'Dr. Miriam Hassan', grade: 'Grade 12', subject: 'STEM Chemistry (KCSE)', strand: 'Electrochemistry & Titration', stamped: true, hash: 'sha256:8e2b3c4d5e6f7a8b9c0d1e2f...' }
+      ],
+
+      gradeFeeMatrix: [
+        { grade: 'PP1', band: 'Pre-Primary', enrolled: 42, fee: 12500, collectedPct: 91, slot: 'Mon–Fri 08:00–12:30 (Play & Literacy)' },
+        { grade: 'PP2', band: 'Pre-Primary', enrolled: 44, fee: 12500, collectedPct: 89, slot: 'Mon–Fri 08:00–12:30 (Numeracy & Phonics)' },
+        { grade: 'Grade 1', band: 'Lower Primary', enrolled: 46, fee: 14500, collectedPct: 88, slot: 'Mon–Fri 08:00–15:10 (Block A)' },
+        { grade: 'Grade 2', band: 'Lower Primary', enrolled: 45, fee: 14500, collectedPct: 87, slot: 'Mon–Fri 08:00–15:10 (Block A)' },
+        { grade: 'Grade 3', band: 'Lower Primary', enrolled: 48, fee: 14500, collectedPct: 86, slot: 'Mon–Fri 08:00–15:10 (Block A)' },
+        { grade: 'Grade 4', band: 'Upper Primary', enrolled: 50, fee: 16000, collectedPct: 85, slot: 'Mon–Fri 08:00–15:40 (Block B)' },
+        { grade: 'Grade 5', band: 'Upper Primary', enrolled: 49, fee: 16000, collectedPct: 84, slot: 'Mon–Fri 08:00–15:40 (Block B)' },
+        { grade: 'Grade 6', band: 'Upper Primary', enrolled: 52, fee: 16500, collectedPct: 90, slot: 'Mon–Fri 08:00–16:00 (KPSEA Prep)' },
+        { grade: 'Grade 7', band: 'Junior Secondary', enrolled: 54, fee: 18500, collectedPct: 84, slot: 'Mon–Fri 07:45–16:15 (JSS Lab Complex)' },
+        { grade: 'Grade 8', band: 'Junior Secondary', enrolled: 53, fee: 18500, collectedPct: 83, slot: 'Mon–Fri 07:45–16:15 (JSS Lab Complex)' },
+        { grade: 'Grade 9', band: 'Junior Secondary', enrolled: 55, fee: 19000, collectedPct: 88, slot: 'Mon–Fri 07:45–16:30 (KJSEA Clinic)' },
+        { grade: 'Grade 10', band: 'Senior Secondary', enrolled: 48, fee: 24500, collectedPct: 84, slot: 'Mon–Fri 07:30–16:45 (STEM / Arts / Social Wings)' },
+        { grade: 'Grade 11', band: 'Senior Secondary', enrolled: 46, fee: 24500, collectedPct: 81, slot: 'Mon–Fri 07:30–16:45 (STEM / Arts Wings)' },
+        { grade: 'Grade 12', band: 'Senior Secondary', enrolled: 50, fee: 25500, collectedPct: 92, slot: 'Mon–Fri 07:30–17:00 (KCSE Final Prep)' }
+      ],
+
+      mpesaLedger: [
+        { ref: 'TL94K82MPQ', type: 'Grade 10 STEM Tuition Fee (Paybill)', payer: '254712***678 (Grace Wanjiku)', amount: 24500 },
+        { ref: 'TL94J19XAB', type: 'Elimu Library • Mpesa Till: 323253 (Grade 10 Notes)', payer: '254722***144 (Hassan M.)', amount: 20 },
+        { ref: 'TL94H07ZZP', type: 'Grade 7 Tuition Fee (Paybill)', payer: '254733***200 (Peter Ochieng)', amount: 18500 },
+        { ref: 'TL94G51KLM', type: 'Elimu Library • Mpesa Till: 323253 (Set Books Guide)', payer: '254711***099 (Esther M.)', amount: 20 }
+      ],
+
+      clashLeaderboard: [
+        { name: 'Kevin Otieno (G10 West)', score: 955, time: '1.4s' },
+        { name: 'Faith Njeri (G8 West)', score: 920, time: '1.9s' },
+        { name: 'Baraka Kamau (G7 East)', score: 885, time: '2.7s' }
+      ],
+
+      auditLogs: [
+        { time: '09:42:10 EAT', actor: 'ADMISSIONS_OFFICER', action: 'ISSUED_SIGNED_DOC_URL', target: 'APP-907 (Grade 10 STEM)', outcome: 'ALLOWED' },
+        { time: '09:35:04 EAT', actor: 'ADMISSIONS_OFFICER', action: 'ADMISSION_APPROVED_ENROLLED', target: 'ADM-2026-0414 (Grade 12)', outcome: 'ALLOWED' },
+        { time: '09:21:19 EAT', actor: 'BURSAR', action: 'RECONCILED_TILL_323253', target: 'TL94J19XAB (20 KES)', outcome: 'ALLOWED' },
+        { time: '09:14:02 EAT', actor: 'TEACHER', action: 'BLOCKED_GET_/api/v1/admissions/', target: 'e-Admission Portal', outcome: 'DENIED_403' }
+      ]
+    };
+
+    // -------------------------------------------------------------------------
+    // 3. POPULATE ALL 14-GRADE DROPDOWNS & GLOBAL SYNC
+    // -------------------------------------------------------------------------
+    function populateAllGradeDropdowns() {
+      const groupedOptionsHtml = Object.entries(GRADE_GROUPS).map(([band, grades]) =>
+        `<optgroup label="${band}">${grades.map(g => `<option value="${g}">${g}</option>`).join('')}</optgroup>`
+      ).join('');
+
+      document.getElementById('global-grade-sync').innerHTML =
+        `<option value="ALL">All Grades (PP1–G12)</option>` + groupedOptionsHtml;
+
+      document.getElementById('adm-queue-grade-filter').innerHTML =
+        `<option value="ALL">All Grades (PP1–G12)</option>` + groupedOptionsHtml;
+
+      document.getElementById('lib-grade-filter').innerHTML =
+        `<option value="ALL">All 14 Grades (PP1–G12)</option>` + groupedOptionsHtml;
+
+      document.getElementById('ana-grade-select').innerHTML = groupedOptionsHtml;
+      document.getElementById('ana-grade-select').value = 'Grade 10';
+
+      document.getElementById('clash-grade-select').innerHTML = groupedOptionsHtml;
+      document.getElementById('clash-grade-select').value = 'Grade 10';
+
+      document.getElementById('records-grade-filter').innerHTML =
+        `<option value="ALL">All 14 Grades (PP1–G12)</option>` + groupedOptionsHtml;
+
+      document.getElementById('tsc-grade-filter').innerHTML =
+        `<option value="ALL">All 14 Grades (PP1–G12)</option>` + groupedOptionsHtml;
+    }
+
+    function onGlobalGradeSync(selectedGrade) {
+      document.getElementById('global-grade-sync').value = selectedGrade;
+      document.getElementById('adm-queue-grade-filter').value = selectedGrade;
+      document.getElementById('lib-grade-filter').value = selectedGrade;
+      document.getElementById('records-grade-filter').value = selectedGrade;
+      document.getElementById('tsc-grade-filter').value = selectedGrade;
+
+      if (selectedGrade !== 'ALL') {
+        document.getElementById('adm-grade-select').value = selectedGrade;
+        document.getElementById('ana-grade-select').value = selectedGrade;
+        document.getElementById('clash-grade-select').value = selectedGrade;
+        updateAdmissionStageGuidance();
+      }
+
+      renderAdmissionsQueue();
+      renderLibraryCatalog();
+      renderLearnerRecords();
+      renderTscPlans();
+      renderGradeFeeMatrix();
+      if (state.activeModule === 'analytics') updateAnalyticsCharts();
+      else renderCbcHeatmap();
+
+      showToast(
+        selectedGrade === 'ALL'
+          ? 'Synced all modules to All Grades (PP1–Grade 12).'
+          : `Synced all modules to ${selectedGrade} (${getGradeBand(selectedGrade)}).`,
+        'info'
+      );
+    }
+
+    function quickFilterGrade10() {
+      document.getElementById('lib-level-filter').value = 'Senior Secondary';
+      onGlobalGradeSync('Grade 10');
+    }
+
+    function resetLibraryFilters() {
+      document.getElementById('lib-level-filter').value = 'ALL';
+      document.getElementById('lib-category-filter').value = 'ALL';
+      document.getElementById('lib-subject-filter').value = 'ALL';
+      document.getElementById('lib-search-input').value = '';
+      syncCategoryPillsUi('ALL');
+      onGlobalGradeSync('ALL');
+    }
+
+    function onGlobalTermChange() {
+      if (state.activeModule === 'analytics') updateAnalyticsCharts();
+      showToast(`Academic term switched to ${document.getElementById('global-term-select').value} (2026).`, 'info');
+    }
+
+    function onGlobalContextChange() {
+      showToast(`Active tenant: ${document.getElementById('global-tenant-select').value}`, 'info');
+    }
+
+    // -------------------------------------------------------------------------
+    // 4. TOASTS & KDPA AUDIT LOG
+    // -------------------------------------------------------------------------
+    function showToast(message, tone = 'info') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const tones = {
+        success: 'bg-emerald-900 border-emerald-700 text-white',
+        danger: 'bg-rose-900 border-rose-700 text-white',
+        warning: 'bg-amber-600 border-amber-500 text-white',
+        info: 'bg-slate-900 border-slate-700 text-white'
+      };
+      el.className = `pointer-events-auto px-4 py-3 rounded-2xl border shadow-xl text-xs font-semibold flex items-center gap-2.5 transition-all ${tones[tone] || tones.info}`;
+      el.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-400 shrink-0"></span><span data-msg></span>';
+      el.querySelector('[data-msg]').textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 250);
+      }, 3400);
+    }
+
+    function recordAuditLog(action, target, outcome = 'ALLOWED') {
+      const now = new Date();
+      const timeStr = now.toTimeString().split(' ')[0] + ' EAT';
+      state.auditLogs.unshift({ time: timeStr, actor: state.role, action, target, outcome });
+      document.getElementById('sidebar-audit-count').textContent = state.auditLogs.length;
+      renderAuditLogs();
+    }
+
+    // -------------------------------------------------------------------------
+    // 5. STRICT RBAC GUARD & MODULE SWITCHING
+    // -------------------------------------------------------------------------
+    function isAdmissionsAuthorized() {
+      return state.role === 'ADMISSIONS_OFFICER' || state.role === 'PRINCIPAL';
+    }
+
+    function onRoleSwitch() {
+      state.role = document.getElementById('global-role-select').value;
+      const authorized = isAdmissionsAuthorized();
+
+      const badge = document.getElementById('sidebar-admission-badge');
+      const lockIcon = document.getElementById('nav-lock-icon');
+      const card = document.getElementById('sidebar-rbac-card');
+      const scope = document.getElementById('sidebar-role-scope');
+
+      document.getElementById('sidebar-role-name').textContent = state.role.replace('_', ' ');
+
+      if (authorized) {
+        badge.textContent = 'e-Admission: UNLOCKED';
+        badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-700 text-white';
+        lockIcon.innerHTML = '<i data-lucide="shield-check" class="w-3 h-3"></i>';
+        lockIcon.className = 'inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800';
+        card.className = 'p-3 rounded-2xl bg-emerald-50 border border-emerald-200';
+        scope.textContent = 'Full access to PP1–Grade 12 admissions, UPI & KDPA verification.';
+      } else {
+        badge.textContent = 'e-Admission: LOCKED';
+        badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-600 text-white';
+        lockIcon.innerHTML = '<i data-lucide="lock" class="w-3 h-3"></i>';
+        lockIcon.className = 'inline-flex items-center px-1.5 py-0.5 rounded bg-rose-100 text-rose-700';
+        card.className = 'p-3 rounded-2xl bg-rose-50 border border-rose-200';
+        scope.textContent = '403 Restricted: Blocked from viewing or editing admission files.';
+      }
+
+      if (state.activeModule === 'admissions' && !authorized) {
+        recordAuditLog('BLOCKED_GET_/api/v1/admissions/', 'e-Admission Portal', 'DENIED_403');
+        showToast(`403 Forbidden: ${state.role} blocked from e-Admission.`, 'danger');
+      } else {
+        recordAuditLog(`ACTIVE_ROLE_${state.role}`, 'RBAC Context', 'ALLOWED');
+      }
+
+      syncAdmissionVisibility();
+      renderLearnerRecords();
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function switchRoleToAdmissions() {
+      document.getElementById('global-role-select').value = 'ADMISSIONS_OFFICER';
+      onRoleSwitch();
+      showToast('Switched to Admissions Officer. e-Admission unlocked.', 'success');
+    }
+
+    function syncAdmissionVisibility() {
+      const authorized = isAdmissionsAuthorized();
+      const forbiddenEl = document.getElementById('admission-forbidden-view');
+      const authEl = document.getElementById('admission-authorized-view');
+
+      if (authorized) {
+        forbiddenEl.classList.add('hidden');
+        authEl.classList.remove('hidden');
+      } else {
+        document.getElementById('forbidden-role-label').textContent = state.role;
+        forbiddenEl.classList.remove('hidden');
+        authEl.classList.add('hidden');
+      }
+    }
+
+    function switchModule(modName) {
+      state.activeModule = modName;
+      document.querySelectorAll('.module-panel').forEach(p => p.classList.add('hidden'));
+      const target = document.getElementById(`mod-${modName}`);
+      if (target) target.classList.remove('hidden');
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const isCurrent = btn.getAttribute('data-mod') === modName;
+        btn.className = `nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl transition cursor-pointer ${
+          isCurrent
+            ? 'bg-emerald-900 text-white font-bold shadow-xs'
+            : 'text-slate-700 hover:bg-slate-100 font-semibold'
+        }`;
+      });
+
+      if (modName === 'admissions') {
+        if (!isAdmissionsAuthorized()) {
+          recordAuditLog('BLOCKED_GET_/api/v1/admissions/', 'e-Admission Portal', 'DENIED_403');
+        }
+        syncAdmissionVisibility();
+      } else if (modName === 'analytics') {
+        updateAnalyticsCharts();
+      }
+
+      const sidebar = document.getElementById('left-sidebar');
+      const backdrop = document.getElementById('mobile-sidebar-backdrop');
+      if (!sidebar.classList.contains('-translate-x-full') && window.innerWidth < 1024) {
+        sidebar.classList.add('-translate-x-full');
+        backdrop.classList.add('hidden');
+      }
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function toggleMobileSidebar() {
+      document.getElementById('left-sidebar').classList.toggle('-translate-x-full');
+      document.getElementById('mobile-sidebar-backdrop').classList.toggle('hidden');
+    }
+
+    // -------------------------------------------------------------------------
+    // 6. GRADE-GUIDED e-ADMISSION WORKFLOW (PP1 – GRADE 12)
+    // -------------------------------------------------------------------------
+    function updateAdmissionStageGuidance() {
+      const grade = document.getElementById('adm-grade-select').value;
+      const band = getGradeBand(grade);
+      document.getElementById('stage-badge').textContent = `${band} (${grade})`;
+      const box = document.getElementById('dynamic-grade-criteria-box');
+
+      if (band === 'Pre-Primary') {
+        box.innerHTML = `
+          <div class="flex items-center justify-between">
+            <span class="font-extrabold text-amber-950">Pre-Primary Criteria (${grade})</span>
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-200 text-amber-950">Age 4–5 Yrs • Birth Cert + MCH Health</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Birth Certificate Entry No *</label>
+              <input id="crit-birth-cert" type="text" required value="BC-2021-884920" class="w-full rounded-xl border border-amber-300 bg-white px-3 py-2 font-mono text-slate-900" />
+            </div>
+            <div class="flex items-center pt-4">
+              <label class="flex items-center gap-2 font-semibold text-slate-800 cursor-pointer">
+                <input id="crit-immunization" type="checkbox" checked required class="rounded text-emerald-700" />
+                <span>MCH Immunization &amp; Health Card Verified</span>
+              </label>
+            </div>
+          </div>
+        `;
+      } else if (band === 'Lower Primary' || band === 'Upper Primary') {
+        box.innerHTML = `
+          <div class="flex items-center justify-between">
+            <span class="font-extrabold text-amber-950">${band} Criteria (${grade})</span>
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-200 text-amber-950">Transfer Letter &amp; NEMIS / UPI</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">NEMIS / UPI (or blank for new UPI queue)</label>
+              <input id="crit-upi" type="text" value="C441092P" class="w-full rounded-xl border border-amber-300 bg-white px-3 py-2 font-mono text-slate-900" />
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Previous School Transfer Clearance *</label>
+              <input id="crit-prev-school" type="text" required value="Nyahururu Central Primary (Cleared)" class="w-full rounded-xl border border-amber-300 bg-white px-3 py-2 text-slate-900" />
+            </div>
+          </div>
+        `;
+      } else if (band === 'Junior Secondary') {
+        box.innerHTML = `
+          <div class="flex items-center justify-between">
+            <span class="font-extrabold text-amber-950">Junior Secondary Criteria (${grade})</span>
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-200 text-emerald-950">Mandatory KPSEA + NEMIS UPI</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">KPSEA Index No *</label>
+              <input id="crit-kpsea-idx" type="text" required value="20401912088" class="w-full rounded-xl border border-amber-300 bg-white px-3 py-2 font-mono text-slate-900" />
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">KPSEA Score (/500) *</label>
+              <input id="crit-kpsea-score" type="number" min="100" max="500" required value="394" class="w-full rounded-xl border border-amber-300 bg-white px-3 py-2 font-mono text-slate-900" />
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">NEMIS / UPI Transfer *</label>
+              <input id="crit-upi" type="text" required value="J882910K" class="w-full rounded-xl border border-amber-300 bg-white px-3 py-2 font-mono text-slate-900" />
+            </div>
+          </div>
+        `;
+      } else {
+        box.innerHTML = `
+          <div class="flex items-center justify-between">
+            <span class="font-extrabold text-amber-950">Senior Secondary Criteria (${grade})</span>
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-purple-200 text-purple-950">KJSEA + CBC Pathway + Boarding/Day</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">KJSEA Index No *</label>
+              <input id="crit-kjsea" type="text" required value="KJSEA-2026-99104" class="w-full rounded-xl border border-amber-300 bg-white px-3 py-2 font-mono text-slate-900" />
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">KJSEA Score (/500) *</label>
+              <input id="crit-kjsea-score" type="number" min="1" max="500" required value="426" class="w-full rounded-xl border border-amber-300 bg-white px-3 py-2 font-mono text-slate-900" />
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">CBC Senior Pathway *</label>
+              <select id="crit-pathway" class="w-full rounded-xl border border-amber-300 bg-white px-3 py-2 font-bold text-slate-900">
+                <option value="STEM (Pure Sciences, Math & CS)">STEM (Pure Sciences &amp; CS)</option>
+                <option value="Social Sciences (Humanities & Business)">Social Sciences</option>
+                <option value="Arts & Sports Science">Arts &amp; Sports Science</option>
+              </select>
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Residence Allocation *</label>
+              <select id="crit-boarding" class="w-full rounded-xl border border-amber-300 bg-white px-3 py-2 font-semibold text-slate-900">
+                <option value="Boarding">Boarding Wing</option>
+                <option value="Day Scholar">Day Scholar</option>
+              </select>
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    function simulateFileHashCheck(input) {
+      const statusEl = document.getElementById('adm-file-hash-status');
+      if (input.files && input.files[0]) {
+        const f = input.files[0];
+        statusEl.textContent = `Magic-bytes verified (${f.type || 'PDF/IMG'}) • SHA-256 hashed`;
+      }
+    }
+
+    function submitGuidedAdmission(e) {
+      e.preventDefault();
+      if (!isAdmissionsAuthorized()) {
+        recordAuditLog('BLOCKED_POST_/api/v1/admissions/', 'Unauthorized Intake', 'DENIED_403');
+        showToast('403 Forbidden: Only Admissions Officer or Principal can submit.', 'danger');
+        return;
+      }
+
+      const grade = document.getElementById('adm-grade-select').value;
+      const band = getGradeBand(grade);
+      const stream = document.getElementById('adm-stream-select').value;
+      const name = document.getElementById('adm-learner-name').value.trim();
+      if (!NAME_RE.test(name)) {
+        showToast('Enter a valid learner name (letters, spaces, . \' - only; 3-80 characters).', 'danger');
+        return;
+      }
+
+      let criteriaSummary = '';
+      if (band === 'Pre-Primary') {
+        criteriaSummary = `Birth Cert: ${clean(document.getElementById('crit-birth-cert').value)} • MCH Immunization Verified`;
+      } else if (band === 'Lower Primary' || band === 'Upper Primary') {
+        criteriaSummary = `UPI: ${clean(document.getElementById('crit-upi').value) || 'New UPI Queued'} • ${clean(document.getElementById('crit-prev-school').value)}`;
+      } else if (band === 'Junior Secondary') {
+        criteriaSummary = `KPSEA: ${clean(document.getElementById('crit-kpsea-idx').value)} (${clean(document.getElementById('crit-kpsea-score').value)}/500) • UPI: ${clean(document.getElementById('crit-upi').value)}`;
+      } else {
+        criteriaSummary = `${clean(document.getElementById('crit-kjsea').value)} (${clean(document.getElementById('crit-kjsea-score').value)}/500) • Pathway: ${clean(document.getElementById('crit-pathway').value)} • ${clean(document.getElementById('crit-boarding').value)}`;
+      }
+
+      const newApp = {
+        id: `APP-${Math.floor(911 + Math.random() * 88)}`,
+        name,
+        grade,
+        stream,
+        criteriaSummary,
+        status: 'DOCUMENT_VERIFIED',
+        admNo: null
+      };
+
+      state.admissions.unshift(newApp);
+      document.getElementById('adm-learner-name').value = '';
+      recordAuditLog('ADMISSION_SUBMITTED_VERIFIED', `${newApp.id} (${name} • ${grade})`, 'ALLOWED');
+      renderAdmissionsQueue();
+      showToast(`Application ${newApp.id} queued for ${grade} (${stream}).`, 'success');
+    }
+
+    function advanceApplicationStage(appId) {
+      if (!isAdmissionsAuthorized()) return;
+      const app = state.admissions.find(a => a.id === appId);
+      if (!app) return;
+      if (app.status === 'SUBMITTED') app.status = 'DOCUMENT_VERIFIED';
+      else if (app.status === 'DOCUMENT_VERIFIED') app.status = 'INTERVIEW_OR_PLACEMENT_REVIEW';
+      recordAuditLog('ADVANCED_ADMISSION_STAGE', `${app.id} -> ${app.status}`, 'ALLOWED');
+      renderAdmissionsQueue();
+      showToast(`${app.id} moved to ${app.status.replace(/_/g, ' ')}.`, 'info');
+    }
+
+    function issueSignedDocPreview(appId) {
+      if (!isAdmissionsAuthorized()) return;
+      const token = Math.random().toString(36).substring(2, 11).toUpperCase();
+      recordAuditLog('ISSUED_TIMESTAMPSIGNER_URL', `${appId} (TTL 300s • ${token})`, 'ALLOWED');
+      showToast(`Signed URL issued for ${appId} (expires in 5 mins).`, 'info');
+    }
+
+    function approveAndEnrollApplication(appId) {
+      if (!isAdmissionsAuthorized()) {
+        recordAuditLog('BLOCKED_APPROVE_ENROLL', appId, 'DENIED_403');
+        return;
+      }
+
+      const app = state.admissions.find(a => a.id === appId);
+      if (!app || app.status === 'APPROVED_ENROLLED') return;
+
+      const admNo = `ADM-2026-${String(state.nextAdmSeq).padStart(4, '0')}`;
+      state.nextAdmSeq += 1;
+      app.status = 'APPROVED_ENROLLED';
+      app.admNo = admNo;
+
+      document.getElementById('next-adm-number-badge').textContent = `ADM-2026-${String(state.nextAdmSeq).padStart(4, '0')}`;
+
+      state.learners.unshift({
+        adm: admNo,
+        name: app.name,
+        grade: app.grade,
+        stream: app.stream,
+        stage: getGradeBand(app.grade),
+        upi: 'UPI-' + Math.floor(100000 + Math.random() * 900000),
+        status: 'PRESENT'
+      });
+
+      recordAuditLog('ATOMIC_APPROVE_ENROLL', `${app.id} -> ${admNo} (${app.grade})`, 'ALLOWED');
+      renderAdmissionsQueue();
+      renderLearnerRecords();
+      showToast(`Enrolled ${app.name} as ${admNo} (${app.grade} ${app.stream})!`, 'success');
+    }
+
+    function renderAdmissionsQueue() {
+      const gradeFilter = document.getElementById('adm-queue-grade-filter').value;
+      const filtered = state.admissions.filter(a => gradeFilter === 'ALL' || a.grade === gradeFilter);
+      const pendingCount = state.admissions.filter(a => a.status !== 'APPROVED_ENROLLED').length;
+      document.getElementById('admission-queue-count').textContent = `${pendingCount} Pending`;
+
+      const list = document.getElementById('admissions-queue-list');
+      if (filtered.length === 0) {
+        list.innerHTML = `<div class="p-6 text-center text-xs text-slate-500 bg-slate-50 rounded-2xl border border-slate-200">No applications currently filtered for ${gradeFilter}. Submit one on the left!</div>`;
+        return;
+      }
+
+      list.innerHTML = filtered.map(app => {
+        const isEnrolled = app.status === 'APPROVED_ENROLLED';
+        const statusColors = {
+          SUBMITTED: 'bg-slate-200 text-slate-800',
+          DOCUMENT_VERIFIED: 'bg-sky-100 text-sky-900',
+          INTERVIEW_OR_PLACEMENT_REVIEW: 'bg-amber-100 text-amber-950',
+          APPROVED_ENROLLED: 'bg-emerald-100 text-emerald-950'
+        };
+        return `
+          <div class="p-3.5 rounded-2xl border ${isEnrolled ? 'border-emerald-200 bg-emerald-50/40' : 'border-slate-200 bg-slate-50/70'} space-y-2 text-xs">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="flex items-center gap-1.5">
+                  <span class="font-mono font-bold text-slate-500">${app.id}</span>
+                  <span class="px-2 py-0.5 rounded-md bg-emerald-900 text-amber-300 font-bold text-[10px]">${esc(app.grade)} • ${esc(app.stream)}</span>
+                </div>
+                <h3 class="font-extrabold text-slate-900 text-sm mt-0.5">${esc(app.name)}</h3>
+              </div>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${statusColors[app.status]}">
+                ${isEnrolled ? `ENROLLED (${app.admNo})` : app.status.replace(/_/g, ' ')}
+              </span>
+            </div>
+
+            <p class="text-[11px] text-slate-700 bg-white p-2 rounded-xl border border-slate-200/80">${esc(app.criteriaSummary)}</p>
+
+            <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1">
+              <button onclick="issueSignedDocPreview('${app.id}')" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold text-[11px] cursor-pointer">
+                Signed Doc URL
+              </button>
+
+              ${isEnrolled
+                ? `<span class="font-mono font-bold text-emerald-800 text-[11px]">Invoice #INV-${app.admNo.slice(-4)}</span>`
+                : `<div class="flex items-center gap-1.5">
+                     ${app.status !== 'INTERVIEW_OR_PLACEMENT_REVIEW'
+                       ? `<button onclick="advanceApplicationStage('${app.id}')" class="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-950 font-bold text-[11px] cursor-pointer">Verify Stage</button>`
+                       : ''}
+                     <button onclick="approveAndEnrollApplication('${app.id}')" class="px-2.5 py-1 rounded-lg bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-[11px] cursor-pointer">
+                       Approve &amp; Enroll
+                     </button>
+                   </div>`}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // -------------------------------------------------------------------------
+    // 7. ELIMU LIBRARY STORE (MPESA TILL: 323253 • BUY NOW & ADD TO CART)
+    // -------------------------------------------------------------------------
+    function syncCategoryPillsUi(selectedCat) {
+      document.querySelectorAll('.lib-cat-pill').forEach(btn => {
+        const isCurrent = btn.getAttribute('data-cat') === selectedCat;
+        btn.className = `lib-cat-pill px-3 py-1.5 rounded-xl font-bold transition cursor-pointer ${
+          isCurrent
+            ? 'bg-amber-400 text-emerald-950 font-extrabold shadow-xs'
+            : 'bg-white/10 hover:bg-white/20 text-white font-semibold'
+        }`;
+      });
+    }
+
+    function setLibraryQuickCategory(cat) {
+      document.getElementById('lib-category-filter').value = cat;
+      syncCategoryPillsUi(cat);
+      renderLibraryCatalog();
+    }
+
+    function onLibraryCategoryDropdownChange() {
+      const cat = document.getElementById('lib-category-filter').value;
+      syncCategoryPillsUi(cat);
+      renderLibraryCatalog();
+    }
+
+    function onLibraryLevelChange() {
+      const level = document.getElementById('lib-level-filter').value;
+      const gradeSel = document.getElementById('lib-grade-filter');
+      if (level === 'ALL') {
+        populateAllGradeDropdowns();
+      } else {
+        const grades = GRADE_GROUPS[level] || ALL_GRADES;
+        gradeSel.innerHTML = `<option value="ALL">All ${level} Grades</option>` +
+          grades.map(g => `<option value="${g}">${g}</option>`).join('');
+      }
+      renderLibraryCatalog();
+    }
+
+    function renderLibraryCatalog() {
+      const level = document.getElementById('lib-level-filter').value;
+      const grade = document.getElementById('lib-grade-filter').value;
+      const cat = document.getElementById('lib-category-filter').value;
+      const subj = document.getElementById('lib-subject-filter').value;
+      const query = document.getElementById('lib-search-input').value.toLowerCase().trim();
+
+      const filtered = state.libraryResources.filter(r => {
+        if (level !== 'ALL' && r.level !== level) return false;
+        if (grade !== 'ALL' && r.grade !== grade) return false;
+        if (cat !== 'ALL' && r.category !== cat) return false;
+        if (subj !== 'ALL' && r.subject !== subj) return false;
+        if (query && !`${r.title} ${r.subject} ${r.grade} ${r.category}`.toLowerCase().includes(query)) return false;
+        return true;
+      });
+
+      document.getElementById('store-total-count').textContent = filtered.length;
+      const grid = document.getElementById('library-catalog-grid');
+
+      if (filtered.length === 0) {
+        grid.innerHTML = `<div class="col-span-full bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-500">No matching resources for this filter. Click "Reset Store Filters" or select "All 14 Grades" to view the full catalog.</div>`;
+        return;
+      }
+
+      grid.innerHTML = filtered.map(res => {
+        const unlocked = state.entitlements.has(res.id);
+        const inCart = state.cart.includes(res.id);
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 flex flex-col justify-between space-y-4">
+            <div class="space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <span class="px-2.5 py-0.5 rounded-lg bg-emerald-100 text-emerald-900 font-bold text-[11px]">${res.grade} • ${res.category}</span>
+                <span class="font-mono font-extrabold text-xs ${unlocked ? 'text-emerald-700' : 'text-amber-700'}">
+                  ${unlocked ? 'UNLOCKED' : `${res.price} KES`}
+                </span>
+              </div>
+              <h3 class="font-extrabold text-sm text-slate-900 leading-snug">${res.title}</h3>
+              <div class="flex items-center justify-between text-[11px] text-slate-500">
+                <span>${res.level} • ${res.subject} • ${res.pages}p</span>
+                <span class="font-mono text-[10px] font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded">Mpesa Till: 323253</span>
+              </div>
+            </div>
+
+            <div class="space-y-2 pt-2 border-t border-slate-100 text-xs">
+              <button onclick="openPreviewModal('${res.id}')" class="w-full py-1.5 px-3 rounded-xl border border-slate-300 hover:bg-slate-50 font-bold text-slate-700 inline-flex items-center justify-center gap-1.5 cursor-pointer">
+                <i data-lucide="eye" class="w-3.5 h-3.5 text-emerald-700"></i>
+                <span>1-Page Free Preview</span>
+              </button>
+
+              ${unlocked
+                ? `<button onclick="downloadSignedResource('${res.id}')" class="w-full py-2 px-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer">
+                     <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                     <span>Download Printable PDF</span>
+                   </button>`
+                : `<div class="grid grid-cols-2 gap-2">
+                     <button onclick="addToCart('${res.id}')" class="py-2 px-2.5 rounded-xl border ${inCart ? 'border-emerald-600 bg-emerald-50 text-emerald-900' : 'border-slate-300 bg-white hover:bg-slate-50 text-slate-800'} font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer">
+                       <i data-lucide="shopping-cart" class="w-3.5 h-3.5"></i>
+                       <span>${inCart ? 'In Cart' : 'Add to Cart'}</span>
+                     </button>
+                     <button onclick="openMpesaModal('${res.title.replace(/'/g, '')}', ${res.price}, ['${res.id}'])" class="py-2 px-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-extrabold shadow-xs inline-flex items-center justify-center gap-1 cursor-pointer">
+                       <i data-lucide="zap" class="w-3.5 h-3.5"></i>
+                       <span>Buy Now (${res.price} KES)</span>
+                     </button>
+                   </div>`}
+            </div>
+          </div>
+        `;
+      }).join('');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function updateCartBadges() {
+      const count = state.cart.length;
+      const hBadge = document.getElementById('header-cart-badge');
+      const bBadge = document.getElementById('banner-cart-count');
+      const fBadge = document.getElementById('footer-cart-count');
+      if (hBadge) hBadge.textContent = count;
+      if (bBadge) bBadge.textContent = count;
+      if (fBadge) fBadge.textContent = count;
+    }
+
+    function addToCart(resId) {
+      const res = state.libraryResources.find(r => r.id === resId);
+      if (!res) return;
+      if (state.entitlements.has(resId)) {
+        showToast('Resource already unlocked! Ready to download.', 'info');
+        return;
+      }
+      if (!state.cart.includes(resId)) {
+        state.cart.push(resId);
+        updateCartBadges();
+        renderLibraryCatalog();
+        showToast(`Added "${res.grade} • ${res.category}" to cart.`, 'success');
+      } else {
+        openCartDrawer();
+      }
+    }
+
+    function removeFromCart(resId) {
+      state.cart = state.cart.filter(id => id !== resId);
+      updateCartBadges();
+      renderCartDrawer();
+      renderLibraryCatalog();
+    }
+
+    function openCartDrawer() {
+      renderCartDrawer();
+      document.getElementById('cart-drawer-backdrop').classList.remove('hidden');
+      document.getElementById('cart-drawer').classList.remove('translate-x-full');
+    }
+
+    function closeCartDrawer() {
+      document.getElementById('cart-drawer-backdrop').classList.add('hidden');
+      document.getElementById('cart-drawer').classList.add('translate-x-full');
+    }
+
+    function renderCartDrawer() {
+      const container = document.getElementById('cart-items-container');
+      const items = state.cart.map(id => state.libraryResources.find(r => r.id === id)).filter(Boolean);
+      const total = items.reduce((sum, item) => sum + item.price, 0);
+
+      document.getElementById('cart-total-kes').textContent = `${total.toLocaleString()} KES`;
+      document.getElementById('cart-checkout-btn').disabled = items.length === 0;
+
+      if (items.length === 0) {
+        container.innerHTML = `<div class="p-8 text-center text-slate-500 bg-slate-50 rounded-2xl border border-slate-200">Your Elimu Library cart is empty. Click <strong>Add to Cart</strong> on any Scheme of Work, Grade 10 Notes, Set Book, or Exam paper to unlock them together.</div>`;
+        return;
+      }
+
+      container.innerHTML = items.map(item => `
+        <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex items-start justify-between gap-3">
+          <div class="space-y-1">
+            <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 font-bold text-[10px]">${item.grade} • ${item.category}</span>
+            <p class="font-bold text-slate-900 leading-snug">${item.title}</p>
+            <span class="font-mono font-extrabold text-amber-800 block">${item.price} KES</span>
+          </div>
+          <button onclick="removeFromCart('${item.id}')" class="text-rose-600 hover:text-rose-800 font-bold text-[11px] shrink-0 cursor-pointer">
+            Remove
+          </button>
+        </div>
+      `).join('');
+    }
+
+    function checkoutCartViaMpesa() {
+      if (state.cart.length === 0) return;
+      const items = state.cart.map(id => state.libraryResources.find(r => r.id === id)).filter(Boolean);
+      const total = items.reduce((sum, item) => sum + item.price, 0);
+      const ids = items.map(i => i.id);
+      closeCartDrawer();
+      openMpesaModal(`Elimu Library Cart (${items.length} Resource${items.length === 1 ? '' : 's'})`, total, ids);
+    }
+
+    function openPreviewModal(resId) {
+      const res = state.libraryResources.find(r => r.id === resId);
+      if (!res) return;
+      document.getElementById('preview-modal-title').textContent = res.title;
+      document.getElementById('preview-modal-sample').innerHTML = `
+        <p class="font-bold text-slate-900">${res.grade} (${res.level}) — ${res.subject}</p>
+        <p>${res.excerpt}</p>
+      `;
+      document.getElementById('preview-modal-meta').textContent = `${res.pages} pages • Mpesa Till: 323253`;
+      const btn = document.getElementById('preview-unlock-cta');
+      if (state.entitlements.has(res.id)) {
+        btn.textContent = 'Download Printable PDF';
+        btn.onclick = () => { closePreviewModal(); downloadSignedResource(res.id); };
+      } else {
+        btn.textContent = `Buy Now via Till 323253 (${res.price} KES)`;
+        btn.onclick = () => { closePreviewModal(); openMpesaModal(res.title, res.price, [res.id]); };
+      }
+      const modal = document.getElementById('preview-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closePreviewModal() {
+      const modal = document.getElementById('preview-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function downloadSignedResource(resId) {
+      const res = state.libraryResources.find(r => r.id === resId);
+      if (!res) return;
+      const htmlDoc = `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><title>${res.title} - Elimu Library Kenya</title>
+<style>body{font-family:Arial,sans-serif;margin:40px;color:#1e293b;line-height:1.6}.hdr{border-bottom:3px solid #065f46;padding-bottom:12px;margin-bottom:20px}.box{background:#f8fafc;border:1px solid #cbd5e1;padding:16px;border-radius:8px}</style>
+</head>
+<body>
+  <div class="hdr">
+    <h2>${res.title}</h2>
+    <p><strong>Grade:</strong> ${res.grade} (${res.level}) | <strong>Category:</strong> ${res.category} | <strong>Subject:</strong> ${res.subject} | <strong>Mpesa Till:</strong> 323253</p>
+  </div>
+  <div class="box">
+    <h3>KICD / KNEC Verified Content Extract</h3>
+    <p>${res.excerpt}</p>
+    <p><em>Unlocked via Elimu Hub × Elimu Library Kenya (Mpesa Till: 323253). Ready for classroom or personal revision printing.</em></p>
+  </div>
+</body></html>`;
+      const blob = new Blob([htmlDoc], { type: 'text/html;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${res.grade.toLowerCase().replace(/\s+/g, '_')}_${res.id}.html`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      recordAuditLog('SIGNED_RESOURCE_DOWNLOAD', `${res.id} (${res.grade})`, 'ALLOWED');
+      showToast(`Downloaded printable sheet for "${res.title}".`, 'success');
+    }
+
+    function openMpesaModal(label, amountKes, resourceIds = []) {
+      const ids = Array.isArray(resourceIds) ? resourceIds : (resourceIds ? [resourceIds] : []);
+      state.pendingUnlockResourceIds = ids;
+      state.pendingMpesaAmount = amountKes;
+      document.getElementById('mpesa-modal-item').textContent = label;
+      document.getElementById('mpesa-modal-amount').textContent = `${amountKes.toLocaleString()} KES`;
+      document.getElementById('mpesa-stk-status').classList.add('hidden');
+      document.getElementById('mpesa-send-btn').disabled = false;
+      const modal = document.getElementById('mpesa-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeMpesaModal() {
+      const modal = document.getElementById('mpesa-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function triggerMpesaStkSimulation() {
+      const phone = document.getElementById('mpesa-phone-input').value.trim();
+      const statusBox = document.getElementById('mpesa-stk-status');
+      const btn = document.getElementById('mpesa-send-btn');
+
+      btn.disabled = true;
+      statusBox.classList.remove('hidden');
+      statusBox.textContent = `STK Push sent to ${phone} for Mpesa Till: 323253. Enter M-Pesa PIN on handset...`;
+
+      setTimeout(() => {
+        const receipt = 'TL' + Math.random().toString(36).substring(2, 9).toUpperCase();
+        statusBox.className = 'p-3 rounded-xl bg-emerald-100 border border-emerald-300 text-emerald-950 font-bold';
+        statusBox.textContent = `Confirmed! M-Pesa Receipt #${receipt} (${state.pendingMpesaAmount} KES) to Till 323253.`;
+
+        if (state.pendingUnlockResourceIds && state.pendingUnlockResourceIds.length > 0) {
+          state.pendingUnlockResourceIds.forEach(id => {
+            state.entitlements.add(id);
+            state.cart = state.cart.filter(cid => cid !== id);
+          });
+          updateCartBadges();
+          document.getElementById('sidebar-entitlement-count').textContent = state.entitlements.size;
+          document.getElementById('store-entitlement-badge').textContent = state.entitlements.size;
+          renderLibraryCatalog();
+        }
+
+        state.mpesaLedger.unshift({
+          ref: receipt,
+          type: state.pendingUnlockResourceIds.length > 0 ? 'Elimu Library • Mpesa Till: 323253' : 'School Tuition Fee',
+          payer: `${phone.slice(0, 6)}***${phone.slice(-3)}`,
+          amount: state.pendingMpesaAmount
+        });
+        renderMpesaLedger();
+        recordAuditLog('DARAJA_TILL_323253_RECONCILED', `${receipt} (${state.pendingMpesaAmount} KES)`, 'ALLOWED');
+        showToast(`M-Pesa Till 323253 Confirmed (#${receipt}). Resources unlocked!`, 'success');
+
+        setTimeout(() => closeMpesaModal(), 950);
+      }, 950);
+    }
+
+    // -------------------------------------------------------------------------
+    // 8. e-CLASH & RUBRICS (ALL 14 GRADES PP1–GRADE 12)
+    // -------------------------------------------------------------------------
+    const gradeClashQuestions = {
+      'Pre-Primary': {
+        strand: 'Number & Environmental Activities',
+        q: 'How many legs does a Kenyan dairy cow have?',
+        opts: [
+          { label: 'A. Two legs', ok: false },
+          { label: 'B. Four legs', ok: true },
+          { label: 'C. Six legs', ok: false },
+          { label: 'D. Eight legs', ok: false }
+        ]
+      },
+      'Lower Primary': {
+        strand: 'Mathematics & Hygiene Activities',
+        q: 'Amina had 25 shillings and bought a pencil for 10 shillings. How much balance remained?',
+        opts: [
+          { label: 'A. 35 shillings', ok: false },
+          { label: 'B. 15 shillings', ok: true },
+          { label: 'C. 10 shillings', ok: false },
+          { label: 'D. 20 shillings', ok: false }
+        ]
+      },
+      'Upper Primary': {
+        strand: 'KPSEA Integrated Science & Maths',
+        q: 'Which type of root system is found in a maize plant?',
+        opts: [
+          { label: 'A. Tap root system', ok: false },
+          { label: 'B. Fibrous root system', ok: true },
+          { label: 'C. Prop root only', ok: false },
+          { label: 'D. Aerial roots', ok: false }
+        ]
+      },
+      'Junior Secondary': {
+        strand: 'KJSEA Integrated Science',
+        q: 'Which separation technique obtains pure drinking water from salty borehole water?',
+        opts: [
+          { label: 'A. Filtration', ok: false },
+          { label: 'B. Simple Distillation', ok: true },
+          { label: 'C. Chromatography', ok: false },
+          { label: 'D. Decantation', ok: false }
+        ]
+      },
+      'Senior Secondary': {
+        strand: 'Grade 10–12 STEM Physics & Pure Mathematics',
+        q: 'A matatu accelerates uniformly from 10 m/s to 25 m/s in 5 seconds. What is its acceleration?',
+        opts: [
+          { label: 'A. 5.0 m/s²', ok: false },
+          { label: 'B. 3.0 m/s²', ok: true },
+          { label: 'C. 7.0 m/s²', ok: false },
+          { label: 'D. 2.5 m/s²', ok: false }
+        ]
+      }
+    };
+
+    function renderClashArena() {
+      const grade = document.getElementById('clash-grade-select').value;
+      const band = getGradeBand(grade);
+      const qData = gradeClashQuestions[band] || gradeClashQuestions['Senior Secondary'];
+
+      document.getElementById('clash-strand-label').textContent = `${grade} (${band}) • ${qData.strand}`;
+      document.getElementById('clash-question-text').textContent = qData.q;
+      document.getElementById('clash-feedback-banner').classList.add('hidden');
+
+      document.getElementById('clash-options-grid').innerHTML = qData.opts.map(opt => `
+        <button data-label="${esc(opt.label)}" onclick="submitClashAnswer(${opt.ok ? 'true' : 'false'}, this.dataset.label)" class="p-3 rounded-xl bg-emerald-800/90 hover:bg-amber-400 hover:text-emerald-950 border border-emerald-700 font-bold text-left transition cursor-pointer">
+          ${esc(opt.label)}
+        </button>
+      `).join('');
+
+      document.getElementById('clash-leaderboard-list').innerHTML = state.clashLeaderboard.map((item, idx) => `
+        <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-emerald-900/60 border border-emerald-800">
+          <span class="font-bold">#${idx + 1} ${esc(item.name)}</span>
+          <span class="font-mono text-amber-300 font-bold">${item.score} pts (${item.time})</span>
+        </div>
+      `).join('');
+    }
+
+    function submitClashAnswer(isCorrect, label) {
+      const grade = document.getElementById('clash-grade-select').value;
+      const fb = document.getElementById('clash-feedback-banner');
+      fb.classList.remove('hidden');
+      if (isCorrect) {
+        const pts = 965;
+        state.clashLeaderboard.unshift({ name: `You (${grade})`, score: pts, time: '1.1s' });
+        fb.innerHTML = `<strong class="text-amber-300">Correct (${label})!</strong> Server-side speed score awarded: <strong>+${pts} pts</strong>.`;
+        showToast(`e-Clash Answer Verified (+${pts} pts)!`, 'success');
+      } else {
+        fb.innerHTML = `<strong class="text-rose-300">Incorrect (${label}).</strong> Try again!`;
+      }
+      renderClashArena();
+    }
+
+    function approveAiGrade() {
+      const btn = document.getElementById('approve-ai-btn');
+      btn.textContent = 'Published to CBC Report (EE)';
+      btn.disabled = true;
+      btn.className = 'flex-1 py-2 px-3 rounded-xl bg-slate-200 text-slate-700 font-bold';
+      recordAuditLog('TEACHER_APPROVED_AI_CBC_GRADE', 'Kevin Otieno (Grade 10 • EE)', 'ALLOWED');
+      showToast('Teacher sign-off recorded. CBC Grade (EE) published.', 'success');
+    }
+
+    function exportKnecSbaCsv() {
+      const rows = ['AdmissionNo,LearnerName,Grade,Stream,CBC_Rating,SBA_Score'];
+      state.learners.forEach(l => rows.push(`${l.adm},"${l.name}",${l.grade},${l.stream},EE,84`));
+      const blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'knec_cba_sba_pp1_to_grade12.csv';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('Exported KNEC CBA SBA CSV covering PP1–Grade 12!', 'success');
+    }
+
+    // -------------------------------------------------------------------------
+    // 9. e-RECORDS, e-TEACHING & e-ADMIN RENDERERS (ALL 14 GRADES)
+    // -------------------------------------------------------------------------
+    function renderLearnerRecords() {
+      const gradeFilter = document.getElementById('records-grade-filter').value;
+      const query = (document.getElementById('records-search-input').value || '').toLowerCase().trim();
+      const canViewUnmaskedUpi = ['ADMISSIONS_OFFICER', 'PRINCIPAL', 'TEACHER', 'HOD'].includes(state.role);
+
+      const rows = state.learners.filter(l => {
+        if (gradeFilter !== 'ALL' && l.grade !== gradeFilter) return false;
+        if (query && !`${l.name} ${l.adm} ${l.grade}`.toLowerCase().includes(query)) return false;
+        return true;
+      });
+
+      document.getElementById('learner-records-tbody').innerHTML = rows.map(l => {
+        const displayUpi = canViewUnmaskedUpi ? l.upi : `${l.upi.slice(0, 2)}****${l.upi.slice(-2)}`;
+        const isPresent = l.status === 'PRESENT';
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="py-2.5 px-3 font-mono font-bold text-slate-800">${l.adm}</td>
+            <td class="py-2.5 px-3 font-bold text-slate-900">${esc(l.name)}</td>
+            <td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 font-bold">${l.grade} ${l.stream}</span></td>
+            <td class="py-2.5 px-3 text-slate-600">${esc(l.stage)}</td>
+            <td class="py-2.5 px-3 font-mono text-slate-600">${displayUpi}</td>
+            <td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">KDPA Signed</span></td>
+            <td class="py-2.5 px-3">
+              <button onclick="toggleLearnerAttendance('${l.adm}')" class="px-2.5 py-1 rounded-lg font-bold text-[11px] cursor-pointer ${
+                isPresent ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-600 text-white'
+              }">
+                ${isPresent ? 'PRESENT (Mark Absent)' : 'ABSENT (SMS Sent)'}
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function toggleLearnerAttendance(adm) {
+      const learner = state.learners.find(l => l.adm === adm);
+      if (!learner) return;
+      learner.status = learner.status === 'PRESENT' ? 'ABSENT' : 'PRESENT';
+      renderLearnerRecords();
+      if (learner.status === 'ABSENT') {
+        recordAuditLog('ABSENTEE_BILINGUAL_SMS_DISPATCHED', `${learner.name} (${learner.grade})`, 'ALLOWED');
+        showToast(`Bilingual SMS alert dispatched to ${learner.name}'s guardian.`, 'warning');
+      }
+    }
+
+    function renderTscPlans() {
+      const gradeFilter = document.getElementById('tsc-grade-filter').value;
+      const list = state.tscPlans.filter(p => gradeFilter === 'ALL' || p.grade === gradeFilter);
+
+      document.getElementById('tsc-lesson-list').innerHTML = list.map(lp => `
+        <div class="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="font-mono font-bold text-slate-600">${lp.id} • <strong class="text-emerald-900">${lp.grade}</strong> (${getGradeBand(lp.grade)})</span>
+            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold ${lp.stamped ? 'bg-emerald-100 text-emerald-900' : 'bg-amber-100 text-amber-900'}">
+              ${lp.stamped ? 'HOD/PRINCIPAL e-STAMPED' : 'AWAITING e-STAMP'}
+            </span>
+          </div>
+          <h3 class="font-extrabold text-slate-900">${lp.subject}: ${esc(lp.strand)}</h3>
+          <p class="text-slate-600">Facilitator: <strong>${esc(lp.teacher)}</strong></p>
+          ${lp.stamped
+            ? `<p class="font-mono text-[10px] text-emerald-800 bg-white p-2 rounded-lg border border-emerald-200">${lp.hash}</p>`
+            : `<button onclick="applyTscEStamp('${lp.id}')" class="px-3 py-1.5 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white font-bold cursor-pointer">
+                 Apply SHA-256 Official e-Stamp
+               </button>`}
+        </div>
+      `).join('');
+    }
+
+    function applyTscEStamp(id) {
+      const lp = state.tscPlans.find(p => p.id === id);
+      if (!lp) return;
+      lp.stamped = true;
+      lp.hash = 'sha256:4f91a88c0219e84b71a209c8810ef12a...';
+      renderTscPlans();
+      recordAuditLog('APPLIED_TSC_LESSON_ESTAMP', `${id} (${lp.grade})`, 'ALLOWED');
+      showToast(`Cryptographic e-Stamp applied to ${id}.`, 'success');
+    }
+
+    function renderGradeFeeMatrix() {
+      const selectedGlobal = document.getElementById('global-grade-sync').value;
+      document.getElementById('grade-fee-matrix-tbody').innerHTML = state.gradeFeeMatrix.map(row => {
+        const highlight = selectedGlobal === row.grade ? 'bg-amber-50/90 font-semibold' : 'hover:bg-slate-50';
+        return `
+          <tr class="${highlight}">
+            <td class="py-2 px-3 font-extrabold text-emerald-950">${row.grade}</td>
+            <td class="py-2 px-3 text-slate-600">${row.band}</td>
+            <td class="py-2 px-3 font-mono">${row.enrolled}</td>
+            <td class="py-2 px-3 font-mono font-bold text-slate-900">${row.fee.toLocaleString()} KES</td>
+            <td class="py-2 px-3 font-mono font-bold text-emerald-700">${row.collectedPct}%</td>
+            <td class="py-2 px-3 text-slate-600">${row.slot}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderMpesaLedger() {
+      document.getElementById('mpesa-ledger-list').innerHTML = state.mpesaLedger.map(tx => `
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
+          <div>
+            <span class="font-mono font-bold text-emerald-800">${esc(tx.ref)}</span>
+            <span class="ml-2 font-bold text-slate-800">${esc(tx.type)}</span>
+            <span class="block text-[11px] text-slate-500">${esc(tx.payer)}</span>
+          </div>
+          <span class="font-mono font-extrabold text-slate-900">${tx.amount.toLocaleString()} KES</span>
+        </div>
+      `).join('');
+    }
+
+    function sendBilingualCircular() {
+      recordAuditLog('DISPATCHED_BILINGUAL_SMS_CIRCULAR', 'PP1–Grade 12 Guardians', 'ALLOWED');
+      showToast('Bilingual English & Kiswahili SMS circular queued for PP1–Grade 12 guardians.', 'success');
+    }
+
+    // -------------------------------------------------------------------------
+    // 10. DJANGO CODE VAULT & AUDIT LOG RENDERERS
+    // -------------------------------------------------------------------------
+    function renderDjangoVault() {
+      const tabsEl = document.getElementById('django-file-tabs');
+      tabsEl.innerHTML = Object.keys(djangoCodeFiles).map(fname => {
+        const active = state.activeDjangoFile === fname;
+        return `
+          <button onclick="selectDjangoFile('${fname}')" class="px-3 py-1.5 rounded-xl font-mono font-bold transition cursor-pointer ${
+            active ? 'bg-emerald-900 text-amber-300' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+          }">
+            ${fname}
+          </button>
+        `;
+      }).join('');
+
+      document.getElementById('active-code-filename').textContent = `elimu_platform/${state.activeDjangoFile}`;
+      document.getElementById('active-code-content').textContent = djangoCodeFiles[state.activeDjangoFile];
+    }
+
+    function selectDjangoFile(fname) {
+      state.activeDjangoFile = fname;
+      renderDjangoVault();
+    }
+
+    function copyActiveCodeFile() {
+      const text = djangoCodeFiles[state.activeDjangoFile];
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+      showToast(`Copied ${state.activeDjangoFile} to clipboard!`, 'success');
+    }
+
+    function renderAuditLogs() {
+      document.getElementById('live-audit-log-list').innerHTML = state.auditLogs.map(log => {
+        const denied = log.outcome === 'DENIED_403';
+        return `
+          <div class="p-2.5 rounded-xl border ${denied ? 'bg-rose-50 border-rose-200' : 'bg-slate-50 border-slate-200'} flex flex-wrap items-center justify-between gap-2 font-mono text-[11px]">
+            <div>
+              <span class="text-slate-400">[${log.time}]</span>
+              <strong class="text-slate-900 ml-1">${esc(log.actor)}</strong>
+              <span class="ml-1 text-slate-700">${esc(log.action)}</span>
+              <span class="ml-1 text-slate-500">→ ${esc(log.target)}</span>
+            </div>
+            <span class="px-2 py-0.5 rounded font-bold text-[10px] ${denied ? 'bg-rose-600 text-white' : 'bg-emerald-100 text-emerald-900'}">
+              ${log.outcome}
+            </span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // -------------------------------------------------------------------------
+    // 11. 7 CHART.JS VISUALIZATIONS + 14-GRADE (PP1–GRADE 12) CBC HEATMAP
+    // -------------------------------------------------------------------------
+    const chartInstances = {};
+
+    function updateAnalyticsCharts() {
+      const scope = document.getElementById('ana-scope-select').value;
+      const grade = document.getElementById('ana-grade-select').value;
+      const term = document.getElementById('global-term-select').value;
+      const gradeIdx = ALL_GRADES.indexOf(grade);
+      const offset = scope === 'SCHOOL' ? 2 : ((gradeIdx % 5) - 2) * 2;
+      const labelPrefix = scope === 'SCHOOL' ? 'Whole School (PP1–G12)' : `${grade} (${getGradeBand(grade)})`;
+
+      document.getElementById('kpi-mean-score').textContent = `${(76.8 + offset).toFixed(1)}% (ME)`;
+      document.getElementById('kpi-grade-label').textContent = `${labelPrefix} • ${term}`;
+
+      const destroyIfExists = (key) => { if (chartInstances[key]) chartInstances[key].destroy(); };
+
+      destroyIfExists('streamBar');
+      chartInstances.streamBar = new Chart(document.getElementById('chart-stream-bar'), {
+        type: 'bar',
+        data: {
+          labels: ['Mathematics', 'English', 'Kiswahili', 'Integrated Sci', 'Social Studies', 'Agriculture'],
+          datasets: [
+            { label: `${labelPrefix} East`, data: [76 + offset, 79 + offset, 75 + offset, 78 + offset, 81 + offset, 83 + offset], backgroundColor: '#065f46', borderRadius: 6 },
+            { label: `${labelPrefix} West`, data: [72 + offset, 76 + offset, 78 + offset, 74 + offset, 79 + offset, 80 + offset], backgroundColor: '#d97706', borderRadius: 6 }
+          ]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } }, scales: { y: { min: 40, max: 100 } } }
+      });
+
+      destroyIfExists('termLine');
+      chartInstances.termLine = new Chart(document.getElementById('chart-term-line'), {
+        type: 'line',
+        data: {
+          labels: ['Term 1 Opener', 'Term 1 End', 'Term 2 Mid', 'Term 2 End', 'Term 3 Mid', 'Term 3 End'],
+          datasets: [{
+            label: `${labelPrefix} Progression (%)`,
+            data: [66 + offset, 69 + offset, 72 + offset, 74 + offset, 76 + offset, 79 + offset],
+            borderColor: '#059669',
+            backgroundColor: 'rgba(5, 150, 105, 0.12)',
+            fill: true,
+            tension: 0.35
+          }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } }, scales: { y: { min: 50, max: 100 } } }
+      });
+
+      destroyIfExists('cbcRadar');
+      chartInstances.cbcRadar = new Chart(document.getElementById('chart-cbc-radar'), {
+        type: 'radar',
+        data: {
+          labels: ['Critical Thinking', 'Communication', 'Digital Literacy', 'Creativity', 'Citizenship', 'Self-Efficacy'],
+          datasets: [{
+            label: `${labelPrefix} Competencies`,
+            data: [78 + offset, 82, 85, 77, 81, 80],
+            borderColor: '#047857',
+            backgroundColor: 'rgba(4, 120, 87, 0.2)'
+          }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, scales: { r: { min: 40, max: 100 } } }
+      });
+
+      destroyIfExists('catTraj');
+      chartInstances.catTraj = new Chart(document.getElementById('chart-cat-trajectory'), {
+        type: 'bar',
+        data: {
+          labels: ['CAT 1 (20%)', 'CAT 2 (20%)', 'SBA Practical (20%)', 'End-Term (40%)'],
+          datasets: [{
+            label: 'Mean Attainment %',
+            data: [71 + offset, 74 + offset, 82 + offset, 76 + offset],
+            backgroundColor: ['#0f766e', '#059669', '#d97706', '#064e3b'],
+            borderRadius: 8
+          }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { min: 40, max: 100 } } }
+      });
+
+      destroyIfExists('attScatter');
+      chartInstances.attScatter = new Chart(document.getElementById('chart-attendance-scatter'), {
+        type: 'scatter',
+        data: {
+          datasets: [{
+            label: 'Learners (Attendance % vs Mean Score %)',
+            data: [
+              { x: 98, y: 87 }, { x: 95, y: 81 }, { x: 92, y: 75 },
+              { x: 88, y: 68 }, { x: 84, y: 60 }, { x: 99, y: 92 }, { x: 90, y: 72 }
+            ],
+            backgroundColor: '#059669'
+          }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, scales: { x: { min: 75, max: 100 }, y: { min: 45, max: 100 } } }
+      });
+
+      destroyIfExists('feeDoughnut');
+      chartInstances.feeDoughnut = new Chart(document.getElementById('chart-fee-doughnut'), {
+        type: 'doughnut',
+        data: {
+          labels: ['M-Pesa Paid', 'CDF / Bursary', 'Balance'],
+          datasets: [{ data: [76, 10, 14], backgroundColor: ['#059669', '#f59e0b', '#e2e8f0'] }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
+      });
+
+      destroyIfExists('storeBar');
+      chartInstances.storeBar = new Chart(document.getElementById('chart-store-bar'), {
+        type: 'bar',
+        data: {
+          labels: ['PP1–G3', 'G4–G6', 'G7–G9', 'G10–G12'],
+          datasets: [{ label: 'KES Unlocked (Till 323253)', data: [4200, 6800, 9600, 12800], backgroundColor: ['#0ea5e9', '#059669', '#d97706', '#064e3b'], borderRadius: 6 }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+      });
+
+      renderCbcHeatmap();
+    }
+
+    function renderCbcHeatmap() {
+      const selectedGrade = document.getElementById('ana-grade-select').value;
+      const areas = ['Mathematics', 'English', 'Kiswahili', 'Integrated Sci', 'Social Studies', 'Agriculture'];
+      const getCellClass = (val) => {
+        if (val >= 80) return 'bg-emerald-600 text-white';
+        if (val >= 65) return 'bg-emerald-200 text-emerald-950';
+        if (val >= 50) return 'bg-amber-200 text-amber-950';
+        return 'bg-rose-200 text-rose-950';
+      };
+
+      document.getElementById('cbc-heatmap-container').innerHTML = `
+        <table class="w-full text-xs border-collapse">
+          <thead>
+            <tr class="bg-slate-50 text-slate-600 font-bold">
+              <th class="p-2 text-left border border-slate-200">Grade (PP1–G12)</th>
+              <th class="p-2 text-left border border-slate-200">CBC Stage</th>
+              ${areas.map(a => `<th class="p-2 text-center border border-slate-200">${a}</th>`).join('')}
+            </tr>
+          </thead>
+          <tbody>
+            ${ALL_GRADES.map((g, gIdx) => {
+              const isSelected = g === selectedGrade;
+              return `
+                <tr class="${isSelected ? 'ring-2 ring-amber-500' : ''}">
+                  <td class="p-2 font-extrabold border border-slate-200 ${isSelected ? 'bg-amber-100 text-emerald-950' : 'bg-slate-50 text-slate-900'}">${g}</td>
+                  <td class="p-2 text-[11px] text-slate-600 border border-slate-200">${getGradeBand(g)}</td>
+                  ${areas.map((_, aIdx) => {
+                    const score = Math.min(96, Math.max(52, 70 + ((gIdx * 3 + aIdx * 5) % 24) - 4));
+                    const band = score >= 80 ? 'EE' : score >= 65 ? 'ME' : score >= 50 ? 'AE' : 'BE';
+                    return `<td class="p-2 text-center font-mono font-bold border border-slate-200 ${getCellClass(score)}">${score}% (${band})</td>`;
+                  }).join('')}
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      `;
+    }
+
+    // -------------------------------------------------------------------------
+    // 12. INITIALIZATION
+    // -------------------------------------------------------------------------
+    window.addEventListener('DOMContentLoaded', () => {
+      populateAllGradeDropdowns();
+      updateAdmissionStageGuidance();
+      renderAdmissionsQueue();
+      updateCartBadges();
+      renderLibraryCatalog();
+      renderClashArena();
+      renderLearnerRecords();
+      renderTscPlans();
+      renderGradeFeeMatrix();
+      renderMpesaLedger();
+      renderDjangoVault();
+      renderAuditLogs();
+      switchModule('library');
+      if (window.lucide) lucide.createIcons();
+    });
+  </script>
+  <script src="/api.js"></script>
+</body>
+</html>
