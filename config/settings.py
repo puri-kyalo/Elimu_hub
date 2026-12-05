@@ -121,6 +121,7 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "admissions": "120/min", "protected_files": "30/min", "checkout": "10/min",
         "mpesa_callback": "120/min", "downloads": "30/min", "login": "10/min",
+        "catalog": "60/min", "payment_status": "120/min", "attendance": "120/min",
     },
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 25,
@@ -176,6 +177,19 @@ MPESA_CALLBACK_IPS = env_list("MPESA_CALLBACK_IPS")  # Safaricom egress IPs / CI
 if not DEBUG and not MPESA_CALLBACK_IPS:
     raise RuntimeError("MPESA_CALLBACK_IPS must be set in production (the callback IP allowlist is mandatory).")
 MPESA_VERIFY_WITH_QUERY = os.environ.get("MPESA_VERIFY_WITH_QUERY", "1") == "1"
+SMS_BACKEND = os.environ.get("SMS_BACKEND", "simulate" if DEBUG else "off")
+AT_USERNAME = os.environ.get("AT_USERNAME", "")
+AT_API_KEY = os.environ.get("AT_API_KEY", "")
+AT_SENDER_ID = os.environ.get("AT_SENDER_ID", "")
+if SMS_BACKEND not in {"simulate", "africastalking", "off"}:
+    raise RuntimeError("SMS_BACKEND must be simulate, africastalking or off.")
+if SMS_BACKEND == "africastalking" and not (AT_USERNAME and AT_API_KEY):
+    raise RuntimeError("SMS_BACKEND=africastalking needs AT_USERNAME and AT_API_KEY.")
+if SMS_BACKEND == "simulate" and not DEBUG:
+    raise RuntimeError("SMS_BACKEND=simulate is for local testing only.")
+MPESA_SIMULATE = os.environ.get("MPESA_SIMULATE", "0") == "1"
+if MPESA_SIMULATE and not DEBUG:
+    raise RuntimeError("MPESA_SIMULATE must never be enabled in production.")
 PUBLIC_BASE_URL = os.environ.get("PUBLIC_BASE_URL", "https://localhost")
 
 # ---------------------------------------------------------------- logging: never write URL secrets to disk

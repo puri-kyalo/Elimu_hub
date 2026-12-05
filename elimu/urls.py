@@ -2,9 +2,13 @@ from django.conf import settings
 from django.http import FileResponse
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
+from .attendance_views import ClassListView, RollCallView
 
 from .auth_views import CsrfView, LoginView, LogoutView, MeView, OtpConfirmView, OtpEnrollView
-from .store_views import CheckoutView, DownloadLinkView, LibraryDownloadView, MpesaCallbackView
+from .store_views import (
+    CatalogView, CheckoutView, DownloadLinkView, LibraryDownloadView, MpesaCallbackView,
+    PaymentStatusView, SimulatePaymentView,
+)
 from .views import AdmissionApplicationViewSet, ProtectedDocumentView
 
 router = DefaultRouter()
@@ -27,4 +31,10 @@ urlpatterns = [
     path("api/v1/store/mpesa/callback/<str:secret>/", MpesaCallbackView.as_view(), name="mpesa-callback"),
     path("api/v1/store/resources/<str:code>/download-link/", DownloadLinkView.as_view(), name="download-link"),
     path("api/v1/store/download/<str:token>/", LibraryDownloadView.as_view(), name="library-download"),
+    path("api/v1/store/resources/", CatalogView.as_view(), name="catalog"),
+    path("api/v1/store/payments/<uuid:payment_id>/", PaymentStatusView.as_view(), name="payment-status"),
+    path("api/v1/store/dev/simulate-payment/<uuid:payment_id>/",
+          SimulatePaymentView.as_view(), name="simulate-payment"),
+    path("api/v1/attendance/classes/", ClassListView.as_view(), name="attendance-classes"),
+    path("api/v1/attendance/roll-call/", RollCallView.as_view(), name="roll-call"),      
 ]

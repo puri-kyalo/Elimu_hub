@@ -1,3 +1,4 @@
+import datetime as dt
 import hashlib
 import json
 import uuid
@@ -36,9 +37,49 @@ class SchoolTenant(models.Model):
     mpesa_till = models.CharField(max_length=16, default="323253")
     next_admission_seq = models.PositiveIntegerField(default=415)
     admission_fee_kes = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("18500.00"))
+    subscription_fee_kes = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("4000.00"))
+    paid_until = models.DateTimeField(null=True, blank=True)  # access ends at this moment; null = never paid
+
+    SUBSCRIPTION_DAYS = 30
 
     def __str__(self):
         return self.name
+
+    @property
+    def subscription_active(self) -> bool:
+        return self.paid_until is not None and self.paid_until > timezone.now()
+
+
+class SubscriptionPayment(models.Model):
+    """One row per monthly payment. Saving a row extends the school's access by 30 days (stacking if paid early).
+    Rows cannot be edited or deleted afterwards, so the payment history stays trustworthy."""
+
+    tenant = models.ForeignKey(SchoolTenant, on_delete=models.PROTECT, related_name="subscription_payments")
+    amount_kes = models.DecimalField(max_digits=10, decimal_places=2)
+    mpesa_receipt = models.CharField(max_length=20, unique=True)  # the M-Pesa code, e.g. SLK4X9Q2AB: blocks double-recording
+    period_start = models.DateTimeField(editable=False)
+    period_end = models.DateTimeField(editable=False)
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def save(self, *args, **kwargs):
+        if self.pk and not self._state.adding:
+            raise PermissionDenied("Subscription payments cannot be edited.")
+        self.mpesa_receipt = (self.mpesa_receipt or "").strip().upper()
+        with transaction.atomic():
+            tenant = SchoolTenant.objects.select_for_update().get(pk=self.tenant_id)
+            if self.amount_kes < tenant.subscription_fee_kes:
+                raise ValidationError(f"The monthly subscription is KES {tenant.subscription_fee_kes}. Amount is too low.")
+            now = timezone.now()
+            start = tenant.paid_until if tenant.paid_until and tenant.paid_until > now else now
+            self.period_start = start
+            self.period_end = start + dt.timedelta(days=SchoolTenant.SUBSCRIPTION_DAYS)
+            super().save(*args, **kwargs)
+            tenant.paid_until = self.period_end
+            tenant.save(update_fields=["paid_until"])
+
+    def delete(self, *args, **kwargs):
+        raise PermissionDenied("Subscription payments cannot be deleted.")
 
 
 class TenantMembership(models.Model):
@@ -187,15 +228,106 @@ class AdmissionApplication(models.Model):
         return learner
 
 
+# ---------------------------------------------------------------- e-Records: daily roll-call
+class ClassAssignment(models.Model):
+    """Which teacher takes the roll for which class. HODs and the Principal can take any class in their school."""
+
+    tenant = models.ForeignKey(SchoolTenant, on_delete=models.CASCADE)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    grade = models.CharField(max_length=16, choices=GradeLevel.choices)
+    stream = models.CharField(max_length=32, default="East")
+
+    class Meta:
+        unique_together = ("tenant", "user", "grade", "stream")
+
+    def __str__(self):
+        return f"{self.user} - {self.grade} {self.stream}"
+
+
+class AttendanceRecord(models.Model):
+    """One row per learner per day. Re-submitting a roll edits the row in place; every change is audit-logged."""
+
+    class Status(models.TextChoices):
+        PRESENT = "PRESENT", "Present"
+        ABSENT = "ABSENT", "Absent"
+        LATE = "LATE", "Late"
+        EXCUSED = "EXCUSED", "Excused"
+
+    class Reason(models.TextChoices):
+        SICK = "SICK", "Sick"
+        FEES = "FEES", "Fees"
+        FAMILY = "FAMILY", "Family matter"
+        TRANSPORT = "TRANSPORT", "Transport"
+        UNKNOWN = "UNKNOWN", "Not known"
+
+    tenant = models.ForeignKey(SchoolTenant, on_delete=models.CASCADE)
+    learner = models.ForeignKey(LearnerProfile, on_delete=models.CASCADE, related_name="attendance")
+    date = models.DateField()
+    status = models.CharField(max_length=8, choices=Status.choices, default=Status.PRESENT)
+    reason = models.CharField(max_length=12, choices=Reason.choices, blank=True, default="")
+    marked_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = ("learner", "date")
+        indexes = [models.Index(fields=["tenant", "date"])]
+
+
+class SmsOutbox(models.Model):
+    """Every SMS the system sends or would send. One ABSENT alert per learner per day, never duplicated."""
+
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Waiting to send"
+        SENT = "SENT", "Sent"
+        FAILED = "FAILED", "Failed"
+        SIMULATED = "SIMULATED", "Test mode (not sent)"
+
+    tenant = models.ForeignKey(SchoolTenant, on_delete=models.CASCADE)
+    learner = models.ForeignKey(LearnerProfile, null=True, on_delete=models.SET_NULL, related_name="sms")
+    date = models.DateField()
+    kind = models.CharField(max_length=12, default="ABSENT")
+    msisdn = EncryptedCharField()
+    message = models.CharField(max_length=320)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    provider_ref = models.CharField(max_length=64, blank=True, default="")
+    error = models.CharField(max_length=120, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        unique_together = ("learner", "date", "kind")
+        indexes = [models.Index(fields=["status", "created_at"])]
+
+
 # ---------------------------------------------------------------- store / M-Pesa
 class Resource(models.Model):
+    LEVELS = {
+        "PP1": "Pre-Primary", "PP2": "Pre-Primary",
+        "Grade 1": "Lower Primary", "Grade 2": "Lower Primary", "Grade 3": "Lower Primary",
+        "Grade 4": "Upper Primary", "Grade 5": "Upper Primary", "Grade 6": "Upper Primary",
+        "Grade 7": "Junior Secondary", "Grade 8": "Junior Secondary", "Grade 9": "Junior Secondary",
+        "Grade 10": "Senior Secondary", "Grade 11": "Senior Secondary", "Grade 12": "Senior Secondary",
+    }
+
     code = models.CharField(max_length=48, unique=True)
     title = models.CharField(max_length=200)
     category = models.CharField(max_length=64)
     grade = models.CharField(max_length=16, blank=True, default="")
+    subject = models.CharField(max_length=64, blank=True, default="")
+    pages = models.PositiveSmallIntegerField(default=0)
+    excerpt = models.TextField(blank=True, default="", max_length=600)  # the free preview text shown before buying
     price_kes = models.DecimalField(max_digits=8, decimal_places=2)
-    file_path = models.CharField(max_length=255)  # relative to PROTECTED_ROOT / "library"
+    file_path = models.CharField(max_length=255)  # relative to protected_media/library, never sent to clients
+    file_sha256 = models.CharField(max_length=64, blank=True, default="")
     is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(default=timezone.now, editable=False)
+
+    @property
+    def level(self) -> str:
+        return self.LEVELS.get(self.grade, "")
 
     def __str__(self):
         return self.code

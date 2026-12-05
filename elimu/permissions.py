@@ -34,11 +34,15 @@ def resolve_membership(request):
         tenant_id = uuid.UUID(str(request.headers.get("X-Tenant-ID", "")))
     except (ValueError, AttributeError):
         return None
-    return (
+    membership = (
         TenantMembership.objects.select_related("tenant")
         .filter(user=user, tenant_id=tenant_id, is_active=True)
         .first()
     )
+    if membership is not None and not membership.tenant.subscription_active:
+        request.subscription_expired = True  # lets the permission class say WHY the request was refused
+        return None
+    return membership
 
 
 class IsAdmissionsOfficerOrPrincipal(BasePermission):
@@ -52,6 +56,8 @@ class IsAdmissionsOfficerOrPrincipal(BasePermission):
 
     def has_permission(self, request, view):
         membership = resolve_membership(request)
+        if getattr(request, "subscription_expired", False):
+            self.message = "This school's monthly subscription has ended. Renew it to regain access."
         if membership is None or membership.role not in self.ALLOWED_ROLES or not otp_ok(request):
             from .audit import log_event  # local import avoids a circular import at app load
 

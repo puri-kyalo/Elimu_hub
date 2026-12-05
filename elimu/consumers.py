@@ -28,7 +28,7 @@ def _load_session(pin, user):
     if session is None:
         return None
     m = TenantMembership.objects.filter(user=user, tenant_id=session.tenant_id, is_active=True,
-                                        role__in=PLAYER_ROLES).first()
+                                        role__in=PLAYER_ROLES, tenant__paid_until__gt=timezone.now()).first()
     if m is None:
         return None
     return {"id": str(session.id), "host_id": session.host_id, "role": m.role}

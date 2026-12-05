@@ -23,6 +23,9 @@
     });
     let data = null;
     try { data = await res.json(); } catch (_) { /* empty or non-JSON body */ }
+    if (res.status === 403 && data && /subscription/i.test(String(data.detail || ''))) {
+      showExpired(api.me && (api.me.memberships || []).find((m) => m.tenant_id === api.tenantId));
+    }
     return { ok: res.ok, status: res.status, data };
   };
 
@@ -61,11 +64,27 @@
   const say = (t) => { msg.textContent = t; };
   const showCode = () => { codeWrap.style.display = 'block'; code.value = ''; code.focus(); };
 
+  function showExpired(m) {
+    const until = m && m.paid_until ? new Date(m.paid_until).toLocaleDateString() : null;
+    const fee = m && m.monthly_fee_kes ? Number(m.monthly_fee_kes).toLocaleString() : '4,000';
+    keyBox.style.display = 'none'; codeWrap.style.display = 'none';
+    form.replaceChildren(
+      el('h1', { style: 'margin:0 0 8px;font:800 22px system-ui,sans-serif;color:#991b1b;' }, 'Subscription ended'),
+      el('p', { style: 'margin:0 0 10px;font:14px system-ui,sans-serif;color:#334155;' },
+        `${m ? m.tenant_name : 'Your school'}'s monthly subscription ${until ? 'ended on ' + until : 'has not been activated'}. Access is paused for everyone at the school.`),
+      el('p', { style: 'margin:0 0 16px;font:600 14px system-ui,sans-serif;color:#0f172a;' },
+        `Renew with KES ${fee} per month. Once your payment is recorded, access returns right away.`),
+      el('button', { type: 'button', style: 'width:100%;padding:12px;border:0;border-radius:10px;background:#065f46;color:#fff;font:700 15px system-ui,sans-serif;cursor:pointer;', onclick: () => api.logout() }, 'Sign out'));
+    overlay.style.display = 'flex';
+  }
+
   async function afterLogin() {
     const r = await api.request('/api/v1/auth/me/', { tenant: false });
     if (!r.ok) return false;
     api.me = r.data;
-    const first = (r.data.memberships || [])[0];
+    const all = r.data.memberships || [];
+    const first = all.find((m) => m.subscription_active) || null;
+    if (all.length && !first) { showExpired(all[0]); return true; }  // every school this user belongs to is unpaid
     api.tenantId = first ? first.tenant_id : null;
     api.role = first ? first.role : null;
     overlay.style.display = 'none';
@@ -257,6 +276,256 @@
       showToast('Could not open the document: ' + errorText(r), 'danger');
     }
   };
+
+  // ---------------------------------------------------------------- Elimu Library Store: real catalogue, cart, M-Pesa, downloads
+  const CART_KEY = 'elimu.cart';
+  const saveCart = () => { try { localStorage.setItem(CART_KEY, JSON.stringify(state.cart)); } catch (_) { /* private window: cart just won't persist */ } };
+  const readCart = () => { try { const v = JSON.parse(localStorage.getItem(CART_KEY) || '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []; } catch (_) { return []; } };
+  let storeTestMode = false;
+
+  async function loadCatalog() {
+    const r = await api.request('/api/v1/store/resources/', { tenant: false });
+    if (!r.ok) { showToast('Could not load the Elimu Library from the server.', 'danger'); return; }
+    state.libraryResources = r.data.results || [];
+    storeTestMode = !!r.data.simulated;
+    state.entitlements = new Set(state.libraryResources.filter((x) => x.owned).map((x) => x.id));
+    const known = new Set(state.libraryResources.map((x) => x.id));
+    state.cart = readCart().filter((id) => known.has(id) && !state.entitlements.has(id));
+    const n = String(state.entitlements.size);
+    ['sidebar-entitlement-count', 'store-entitlement-badge'].forEach((id) => { const e = document.getElementById(id); if (e) e.textContent = n; });
+    saveCart();
+    updateCartBadges();
+    renderLibraryCatalog();
+  }
+
+  for (const name of ['addToCart', 'removeFromCart']) {
+    const original = window[name];
+    window[name] = function (...args) { original.apply(this, args); saveCart(); };
+  }
+
+  window.buyNowResource = function (id) {
+    const res = state.libraryResources.find((x) => x.id === id);
+    if (res) openMpesaModal(res.title, res.price, [res.id]);
+  };
+
+  const demoStk = window.triggerMpesaStkSimulation;  // the prototype's school-fee demo keeps working for non-store payments
+
+  window.triggerMpesaStkSimulation = async function () {
+    const ids = state.pendingUnlockResourceIds || [];
+    if (!ids.length) return demoStk();
+    const box = document.getElementById('mpesa-stk-status');
+    const btn = document.getElementById('mpesa-send-btn');
+    const phone = document.getElementById('mpesa-phone-input').value.trim();
+    const say = (text, tone) => {
+      box.className = 'p-3 rounded-xl border font-semibold ' + (tone === 'ok' ? 'bg-emerald-100 border-emerald-300 text-emerald-950'
+        : tone === 'bad' ? 'bg-rose-100 border-rose-300 text-rose-950' : 'bg-amber-50 border-amber-200 text-amber-900');
+      box.textContent = text;
+      box.classList.remove('hidden');
+    };
+    btn.disabled = true;
+    say('Starting payment...');
+    const r = await api.request('/api/v1/store/checkout/', { json: { resource_codes: ids, phone }, tenant: false });
+    if (r.status !== 202) { say(errorText(r), 'bad'); btn.disabled = false; return; }
+    const pid = r.data.payment_id;
+
+    const finish = async (st) => {
+      if (st.status === 'PAID') {
+        say(`Paid. M-Pesa receipt ${st.receipt} (KES ${Number(st.amount_kes).toLocaleString()}). Your resources are unlocked.`, 'ok');
+        await loadCatalog();
+        showToast('Payment confirmed. Resources unlocked.', 'success');
+        setTimeout(closeMpesaModal, 1500);
+      } else {
+        say('The payment was not completed. You have not been charged for these items. Try again.', 'bad');
+        btn.disabled = false;
+      }
+    };
+
+    if (r.data.simulated) {   // local test mode only: stand-ins for the phone prompt
+      say(`TEST MODE (no real money). KES ${Number(r.data.amount_kes).toLocaleString()} to Till ${r.data.till}.`);
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;gap:8px;margin-top:8px;';
+      const mk = (label, outcome, bg) => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.textContent = label;
+        b.style.cssText = `flex:1;padding:8px;border:0;border-radius:8px;color:#fff;font-weight:700;cursor:pointer;background:${bg};`;
+        b.addEventListener('click', async () => {
+          row.remove();
+          await api.request(`/api/v1/store/dev/simulate-payment/${pid}/`, { json: { outcome } , tenant: false });
+          const s = await api.request(`/api/v1/store/payments/${pid}/`, { tenant: false });
+          await finish(s.data || { status: 'FAILED' });
+        });
+        return b;
+      };
+      row.append(mk('Pretend I paid', 'pay', '#065f46'), mk('Pretend I cancelled', 'cancel', '#991b1b'));
+      box.append(row);
+      return;
+    }
+
+    say(`A payment request for KES ${Number(r.data.amount_kes).toLocaleString()} was sent to ${phone}. Enter your M-Pesa PIN on your phone.`);
+    for (let i = 0; i < 40; i++) {   // up to ~2 minutes
+      await new Promise((ok) => setTimeout(ok, 3000));
+      const s = await api.request(`/api/v1/store/payments/${pid}/`, { tenant: false });
+      if (s.ok && s.data.status !== 'PENDING') { await finish(s.data); return; }
+    }
+    say('Still waiting. If you paid, your resources will unlock in a minute: refresh the page.', 'bad');
+    btn.disabled = false;
+  };
+
+  window.downloadSignedResource = async function (id) {
+    const r = await api.request(`/api/v1/store/resources/${encodeURIComponent(id)}/download-link/`, { json: {}, tenant: false });
+    if (!r.ok || !r.data.url) { showToast('Download not allowed: ' + errorText(r), 'danger'); return; }
+    const a = document.createElement('a');
+    a.href = r.data.url;
+    a.rel = 'noopener';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    showToast('Your download is starting.', 'success');
+  };
+
+  document.addEventListener('elimu:signed-in', () => { loadCatalog(); });
+
+  // ---------------------------------------------------------------- e-Records: real daily roll-call (DOM only, no innerHTML)
+  const STATUSES = [['PRESENT', 'Present', '#065f46'], ['ABSENT', 'Absent', '#be123c'], ['LATE', 'Late', '#b45309'], ['EXCUSED', 'Excused', '#1d4ed8']];
+  const REASONS = [['SICK', 'Sick'], ['FEES', 'Fees'], ['FAMILY', 'Family matter'], ['TRANSPORT', 'Transport'], ['UNKNOWN', 'Not known']];
+  const roll = { mounted: false, rows: [], grade: '', stream: '', date: '' };
+  const rc = {};   // element references
+
+  window.renderLearnerRecords = function () {};   // the prototype's demo roll-call is replaced by the real one below
+
+  function rcHeader(tag, cls, text) { const n = document.createElement(tag); n.className = cls; n.textContent = text; return n; }
+
+  function mountRollCall() {
+    const panel = document.getElementById('mod-records');
+    if (!panel || roll.mounted) return;
+    roll.mounted = true;
+    Array.from(panel.children).forEach((c) => { c.style.display = 'none'; });   // hide the demo table
+    const wrap = document.createElement('div');
+    wrap.className = 'bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4';
+    wrap.append(
+      rcHeader('h1', 'text-lg sm:text-xl font-extrabold text-slate-900', 'Daily Roll-Call'),
+      rcHeader('p', 'text-xs text-slate-500', 'Everyone starts as Present. Tap only the learners who are Absent, Late or Excused, then press Submit. The guardian of each learner marked Absent receives an SMS.'));
+
+    const bar = document.createElement('div');
+    bar.className = 'flex flex-wrap items-center gap-2 text-xs';
+    rc.cls = document.createElement('select');
+    rc.cls.className = 'rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 font-bold text-slate-800';
+    rc.date = document.createElement('input');
+    rc.date.type = 'date';
+    rc.date.className = 'rounded-xl border border-slate-300 px-3 py-2 text-slate-800';
+    const load = rcHeader('button', 'px-4 py-2 rounded-xl bg-emerald-800 text-white font-bold cursor-pointer', 'Open register');
+    load.type = 'button';
+    load.addEventListener('click', loadRoll);
+    rc.cls.addEventListener('change', loadRoll);
+    rc.date.addEventListener('change', loadRoll);
+    bar.append(rc.cls, rc.date, load);
+
+    rc.summary = document.createElement('div');
+    rc.summary.className = 'flex flex-wrap gap-2 text-xs font-bold';
+    rc.msg = rcHeader('p', 'text-xs font-semibold text-slate-600', '');
+    rc.body = document.createElement('div');
+    rc.body.className = 'divide-y divide-slate-100 border border-slate-200 rounded-xl';
+    rc.submit = rcHeader('button', 'px-5 py-2.5 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white font-extrabold cursor-pointer disabled:opacity-40', 'Submit roll-call');
+    rc.submit.type = 'button';
+    rc.submit.disabled = true;
+    rc.submit.addEventListener('click', submitRoll);
+    const allPresent = rcHeader('button', 'px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 font-bold cursor-pointer', 'Reset all to Present');
+    allPresent.type = 'button';
+    allPresent.addEventListener('click', () => { roll.rows.forEach((r) => { r.status = 'PRESENT'; r.reason = ''; }); drawRoll(); });
+    const foot = document.createElement('div');
+    foot.className = 'flex flex-wrap gap-2';
+    foot.append(rc.submit, allPresent);
+    wrap.append(bar, rc.summary, rc.msg, rc.body, foot);
+    panel.append(wrap);
+  }
+
+  function drawSummary() {
+    rc.summary.replaceChildren(...STATUSES.map(([key, label, color]) => {
+      const n = roll.rows.filter((r) => r.status === key).length;
+      const pill = rcHeader('span', 'px-3 py-1 rounded-full text-white', `${label}: ${n}`);
+      pill.style.background = color;
+      return pill;
+    }));
+  }
+
+  function drawRoll() {
+    drawSummary();
+    rc.submit.disabled = roll.rows.length === 0;
+    rc.body.replaceChildren(...roll.rows.map((r) => {
+      const row = document.createElement('div');
+      row.className = 'flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs';
+      const who = document.createElement('div');
+      who.append(rcHeader('span', 'font-mono font-bold text-slate-500 mr-2', r.admission_number), rcHeader('span', 'font-bold text-slate-900', r.full_name));
+      const btns = document.createElement('div');
+      btns.className = 'flex flex-wrap items-center gap-1.5';
+      STATUSES.forEach(([key, label, color]) => {
+        const b = rcHeader('button', 'px-2.5 py-1 rounded-lg font-bold cursor-pointer border', label);
+        b.type = 'button';
+        const on = r.status === key;
+        b.style.cssText = on ? `background:${color};color:#fff;border-color:${color}` : 'background:#fff;color:#334155;border-color:#cbd5e1';
+        b.addEventListener('click', () => { r.status = key; if (key !== 'ABSENT' && key !== 'EXCUSED') r.reason = ''; else if (!r.reason) r.reason = 'UNKNOWN'; drawRoll(); });
+        btns.append(b);
+      });
+      if (r.status === 'ABSENT' || r.status === 'EXCUSED') {
+        const sel = document.createElement('select');
+        sel.className = 'rounded-lg border border-slate-300 px-2 py-1';
+        REASONS.forEach(([v, t]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; if (r.reason === v) o.selected = true; sel.append(o); });
+        sel.addEventListener('change', () => { r.reason = sel.value; });
+        btns.append(sel);
+      }
+      row.append(who, btns);
+      return row;
+    }));
+  }
+
+  async function loadRoll() {
+    const [grade, stream] = (rc.cls.value || '|').split('|');
+    if (!grade) return;
+    const r = await api.request(`/api/v1/attendance/roll-call/?grade=${encodeURIComponent(grade)}&stream=${encodeURIComponent(stream)}&date=${encodeURIComponent(rc.date.value)}`, { tenant: true });
+    if (!r.ok) { roll.rows = []; drawRoll(); rc.msg.textContent = errorText(r); return; }
+    Object.assign(roll, { grade, stream, date: r.data.date });
+    roll.rows = r.data.rows;
+    rc.msg.textContent = r.data.submitted ? 'This register was already submitted. Changing it will be recorded as a correction.' : 'Not submitted yet.';
+    drawRoll();
+  }
+
+  async function submitRoll() {
+    const entries = roll.rows.filter((r) => r.status !== 'PRESENT').map((r) => ({ learner_id: r.learner_id, status: r.status, reason: r.reason || '' }));
+    rc.submit.disabled = true;
+    const r = await api.request('/api/v1/attendance/roll-call/', { json: { grade: roll.grade, stream: roll.stream, date: roll.date, entries } });
+    if (r.ok) {
+      const c = r.data.counts;
+      showToast(`Roll-call saved: ${c.PRESENT} present, ${c.ABSENT} absent, ${c.LATE} late, ${c.EXCUSED} excused.` + (r.data.sms_queued ? ` SMS alert sent to ${r.data.sms_queued} guardian${r.data.sms_queued === 1 ? '' : 's'}.` : ''), 'success');
+      await loadRoll();
+    } else {
+      showToast('Roll-call not saved: ' + errorText(r), 'danger');
+      rc.submit.disabled = false;
+    }
+  }
+
+  async function initRollCall() {
+    mountRollCall();
+    if (!api.tenantId) { rc.msg.textContent = 'Sign in with a school account to use roll-call.'; return; }
+    const r = await api.request('/api/v1/attendance/classes/');
+    if (!r.ok) {
+      rc.cls.replaceChildren();
+      rc.msg.textContent = r.status === 403 ? 'Roll-call is for class teachers, heads of department and the principal.' : errorText(r);
+      return;
+    }
+    rc.date.max = r.data.today;
+    rc.date.value = r.data.today;
+    const classes = r.data.results || [];
+    rc.cls.replaceChildren(...classes.map((c) => {
+      const o = document.createElement('option');
+      o.value = `${c.grade}|${c.stream}`;
+      o.textContent = `${c.grade} ${c.stream} (${c.learners} learners)`;
+      return o;
+    }));
+    if (!classes.length) { rc.msg.textContent = 'No class has been assigned to you yet. Ask the principal.'; return; }
+    await loadRoll();
+  }
+
+  document.addEventListener('elimu:signed-in', () => { initRollCall(); });
 
   window.ElimuAPI = api;
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();

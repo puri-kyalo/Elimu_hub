@@ -1,10 +1,13 @@
 import hmac
+import secrets
+import string
+import uuid
 from decimal import Decimal
 from pathlib import Path
 
 from django.conf import settings
 from django.core.signing import BadSignature, SignatureExpired, TimestampSigner
-from django.http import FileResponse
+from django.http import FileResponse, Http404
 from django.urls import reverse
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -23,6 +26,68 @@ from .validators import sniff_document_type
 LIBRARY_ROOT = Path(settings.BASE_DIR) / "protected_media" / "library"
 download_signer = TimestampSigner(salt="elimu-library-downloads")
 DOWNLOAD_MAX_AGE_SECONDS = 120
+
+
+def simulation_enabled() -> bool:
+    """Fake payments exist ONLY when DEBUG is on and MPESA_SIMULATE=1. settings.py refuses to start in production with it."""
+    return bool(settings.DEBUG and getattr(settings, "MPESA_SIMULATE", False))
+
+
+class CatalogView(APIView):
+    """GET /store/resources/ : the shop window. Prices come from the database; file paths are never exposed."""
+
+    permission_classes = [IsAuthenticated]
+    throttle_scope = "catalog"
+
+    def get(self, request):
+        owned = set(ResourceEntitlement.objects.filter(user=request.user).values_list("resource_code", flat=True))
+        rows = [
+            {
+                "id": r.code, "title": r.title, "level": r.level, "grade": r.grade, "category": r.category,
+                "subject": r.subject, "pages": r.pages, "excerpt": r.excerpt,
+                "price": float(r.price_kes) if r.price_kes % 1 else int(r.price_kes),
+                "owned": r.code in owned,
+            }
+            for r in Resource.objects.filter(is_active=True).order_by("created_at", "code")[:500]
+        ]
+        return Response({"results": rows, "simulated": simulation_enabled()})
+
+
+class PaymentStatusView(APIView):
+    """GET /store/payments/<id>/ : the page polls this after the M-Pesa prompt. Only the buyer can see their own payment."""
+
+    permission_classes = [IsAuthenticated]
+    throttle_scope = "payment_status"
+
+    def get(self, request, payment_id):
+        intent = PaymentIntent.objects.filter(pk=payment_id, user=request.user).first()
+        if intent is None:
+            raise Http404()
+        return Response({
+            "status": intent.status, "amount_kes": str(intent.amount_kes), "receipt": intent.mpesa_receipt or "",
+            "resource_codes": intent.resource_codes,
+        })
+
+
+class SimulatePaymentView(APIView):
+    """DEV ONLY. POST {outcome: "pay"|"cancel"} completes a SIM- payment through the REAL reconcile() code path."""
+
+    permission_classes = [IsAuthenticated]
+    throttle_scope = "checkout"
+
+    def post(self, request, payment_id):
+        if not simulation_enabled():
+            raise Http404()
+        intent = PaymentIntent.objects.filter(pk=payment_id, user=request.user).first()
+        if intent is None or not str(intent.checkout_request_id or "").startswith("SIM-"):
+            raise Http404()
+        cancel = request.data.get("outcome") == "cancel"
+        receipt = "SIM" + "".join(secrets.choice(string.ascii_uppercase + string.digits) for _ in range(7))
+        outcome = reconcile(
+            checkout_request_id=intent.checkout_request_id, result_code=1 if cancel else 0,
+            amount=intent.amount_kes, receipt=receipt, request=request,
+        )
+        return Response({"outcome": outcome})
 
 
 class CheckoutView(APIView):
@@ -45,16 +110,22 @@ class CheckoutView(APIView):
             user=request.user, resource_codes=[r.code for r in resources], amount_kes=total,
             till_number=settings.MPESA_TILL_NUMBER, msisdn=ser.validated_data["phone"],
         )
-        callback = f"{settings.PUBLIC_BASE_URL}{reverse('mpesa-callback', args=[settings.MPESA_CALLBACK_SECRET])}"
-        result = mpesa.stk_push(
-            msisdn=intent.msisdn, amount=int(total), reference="ELIMU", description="Elimu Lib", callback_url=callback,
-        )
-        intent.checkout_request_id = result.get("CheckoutRequestID")
+        simulated = simulation_enabled()
+        if simulated:  # local testing only: no money moves and no Safaricom call is made
+            intent.checkout_request_id = f"SIM-{uuid.uuid4().hex}"
+        else:
+            callback = f"{settings.PUBLIC_BASE_URL}{reverse('mpesa-callback', args=[settings.MPESA_CALLBACK_SECRET])}"
+            result = mpesa.stk_push(
+                msisdn=intent.msisdn, amount=int(total), reference="ELIMU", description="Elimu Lib", callback_url=callback,
+            )
+            intent.checkout_request_id = result.get("CheckoutRequestID")
         intent.save(update_fields=["checkout_request_id"])
         log_event(action="CHECKOUT_STARTED", object_type="PaymentIntent", object_id=intent.pk, request=request,
-                  metadata={"amount": str(total), "items": intent.resource_codes})
+                  metadata={"amount": str(total), "items": intent.resource_codes, "simulated": simulated})
         return Response({"payment_id": str(intent.pk), "amount_kes": str(total), "till": intent.till_number,
-                         "message": "Approve the M-Pesa prompt on your phone."}, status=202)
+                         "simulated": simulated,
+                         "message": "Approve the M-Pesa prompt on your phone." if not simulated
+                         else "Test mode: no real M-Pesa prompt. Use the test buttons."}, status=202)
 
 
 class MpesaCallbackView(APIView):

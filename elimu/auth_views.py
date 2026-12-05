@@ -114,7 +114,6 @@ class OtpConfirmView(APIView):
         return Response({"detail": "Two-factor login enabled."})
 
 
-
 class MeView(APIView):
     """Who am I? Lets the website show the right school and role after login. Contains no secrets."""
 
@@ -127,6 +126,12 @@ class MeView(APIView):
             "username": request.user.get_username(),
             "otp_verified": bool(verified and verified()),
             "memberships": [
-                {"tenant_id": str(m.tenant_id), "tenant_name": m.tenant.name, "role": m.role} for m in memberships
+                {
+                    "tenant_id": str(m.tenant_id), "tenant_name": m.tenant.name, "role": m.role,
+                    "subscription_active": m.tenant.subscription_active,
+                    "paid_until": m.tenant.paid_until.isoformat() if m.tenant.paid_until else None,
+                    "monthly_fee_kes": str(m.tenant.subscription_fee_kes),
+                }
+                for m in memberships
             ],
         })

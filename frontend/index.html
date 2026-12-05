@@ -1999,14 +1999,14 @@ urlpatterns = [
           <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 flex flex-col justify-between space-y-4">
             <div class="space-y-2">
               <div class="flex items-center justify-between gap-2">
-                <span class="px-2.5 py-0.5 rounded-lg bg-emerald-100 text-emerald-900 font-bold text-[11px]">${res.grade} • ${res.category}</span>
+                <span class="px-2.5 py-0.5 rounded-lg bg-emerald-100 text-emerald-900 font-bold text-[11px]">${esc(res.grade)} • ${esc(res.category)}</span>
                 <span class="font-mono font-extrabold text-xs ${unlocked ? 'text-emerald-700' : 'text-amber-700'}">
                   ${unlocked ? 'UNLOCKED' : `${res.price} KES`}
                 </span>
               </div>
-              <h3 class="font-extrabold text-sm text-slate-900 leading-snug">${res.title}</h3>
+              <h3 class="font-extrabold text-sm text-slate-900 leading-snug">${esc(res.title)}</h3>
               <div class="flex items-center justify-between text-[11px] text-slate-500">
-                <span>${res.level} • ${res.subject} • ${res.pages}p</span>
+                <span>${esc(res.level)} • ${esc(res.subject)} • ${esc(res.pages)}p</span>
                 <span class="font-mono text-[10px] font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded">Mpesa Till: 323253</span>
               </div>
             </div>
@@ -2027,7 +2027,7 @@ urlpatterns = [
                        <i data-lucide="shopping-cart" class="w-3.5 h-3.5"></i>
                        <span>${inCart ? 'In Cart' : 'Add to Cart'}</span>
                      </button>
-                     <button onclick="openMpesaModal('${res.title.replace(/'/g, '')}', ${res.price}, ['${res.id}'])" class="py-2 px-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-extrabold shadow-xs inline-flex items-center justify-center gap-1 cursor-pointer">
+                     <button onclick="buyNowResource('${esc(res.id)}')" class="py-2 px-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-extrabold shadow-xs inline-flex items-center justify-center gap-1 cursor-pointer">
                        <i data-lucide="zap" class="w-3.5 h-3.5"></i>
                        <span>Buy Now (${res.price} KES)</span>
                      </button>
@@ -2100,8 +2100,8 @@ urlpatterns = [
       container.innerHTML = items.map(item => `
         <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex items-start justify-between gap-3">
           <div class="space-y-1">
-            <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 font-bold text-[10px]">${item.grade} • ${item.category}</span>
-            <p class="font-bold text-slate-900 leading-snug">${item.title}</p>
+            <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 font-bold text-[10px]">${esc(item.grade)} • ${esc(item.category)}</span>
+            <p class="font-bold text-slate-900 leading-snug">${esc(item.title)}</p>
             <span class="font-mono font-extrabold text-amber-800 block">${item.price} KES</span>
           </div>
           <button onclick="removeFromCart('${item.id}')" class="text-rose-600 hover:text-rose-800 font-bold text-[11px] shrink-0 cursor-pointer">
@@ -2125,8 +2125,8 @@ urlpatterns = [
       if (!res) return;
       document.getElementById('preview-modal-title').textContent = res.title;
       document.getElementById('preview-modal-sample').innerHTML = `
-        <p class="font-bold text-slate-900">${res.grade} (${res.level}) — ${res.subject}</p>
-        <p>${res.excerpt}</p>
+        <p class="font-bold text-slate-900">${esc(res.grade)} (${esc(res.level)}) — ${esc(res.subject)}</p>
+        <p>${esc(res.excerpt)}</p>
       `;
       document.getElementById('preview-modal-meta').textContent = `${res.pages} pages • Mpesa Till: 323253`;
       const btn = document.getElementById('preview-unlock-cta');

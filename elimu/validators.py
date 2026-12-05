@@ -30,10 +30,11 @@ def sniff_document_type(header: bytes):
     return None
 
 
-def inspect_admission_document(uploaded_file):
+def inspect_admission_document(uploaded_file, max_bytes=MAX_DOCUMENT_BYTES):
     """Return (sha256_hex, mime, extension). Raises ValidationError for unsafe uploads."""
-    if uploaded_file.size > MAX_DOCUMENT_BYTES:
-        raise ValidationError("Max document size is 5 MB.")
+    limit_mb = max_bytes // (1024 * 1024)
+    if uploaded_file.size > max_bytes:
+        raise ValidationError(f"Max document size is {limit_mb} MB.")
     if uploaded_file.size == 0:
         raise ValidationError("Empty file rejected.")
     uploaded_file.seek(0)
@@ -47,8 +48,8 @@ def inspect_admission_document(uploaded_file):
     pdf_body = bytearray()
     for chunk in uploaded_file.chunks():
         total += len(chunk)
-        if total > MAX_DOCUMENT_BYTES:  # never trust the declared size alone
-            raise ValidationError("Max document size is 5 MB.")
+        if total > max_bytes:  # never trust the declared size alone
+            raise ValidationError(f"Max document size is {limit_mb} MB.")
         digest.update(chunk)
         if kind[0] == "application/pdf":
             pdf_body.extend(chunk)

@@ -1,14 +1,28 @@
-from django.contrib import admin
+"""Django admin for the platform owner. Sensitive fields are hidden; history tables are read-only."""
+import re
+import uuid
+from pathlib import Path
 
+from django import forms
+from django.conf import settings
+from django.contrib import admin
+from django.core.exceptions import ValidationError as DjangoValidationError
+
+from .audit import log_event
+from .malware import MalwareFound, ScanUnavailable, scan_upload
 from .models import (
-    AdmissionApplication, AuditLog, LearnerProfile, PaymentIntent,
-    Resource, ResourceEntitlement, SchoolTenant, TenantMembership,
+    AdmissionApplication, AttendanceRecord, AuditLog, ClassAssignment, LearnerProfile, PaymentIntent, SmsOutbox, Resource, ResourceEntitlement,
+    SchoolTenant, SubscriptionPayment, TenantMembership,
 )
+from .securepaths import resolve_under
+from .validators import inspect_admission_document
+
+LIBRARY_ROOT = Path(settings.BASE_DIR) / "protected_media" / "library"
+MAX_RESOURCE_BYTES = 25 * 1024 * 1024
+CODE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{2,47}$")
 
 
 class ReadOnlyAdmin(admin.ModelAdmin):
-    """Can be viewed in the admin but never added, edited or deleted here."""
-
     def has_add_permission(self, request):
         return False
 
@@ -28,33 +42,25 @@ class AuditLogAdmin(ReadOnlyAdmin):
 
 @admin.register(SchoolTenant)
 class SchoolTenantAdmin(admin.ModelAdmin):
-    list_display = ("name", "knec_code", "mpesa_till", "next_admission_seq", "admission_fee_kes")
-    search_fields = ("name", "knec_code")
+    list_display = ("name", "knec_code", "subscription_fee_kes", "paid_until")
+    readonly_fields = ("paid_until",)  # only a recorded subscription payment can change this
 
 
 @admin.register(TenantMembership)
 class TenantMembershipAdmin(admin.ModelAdmin):
     list_display = ("user", "tenant", "role", "is_active")
     list_filter = ("role", "is_active", "tenant")
-    search_fields = ("user__username", "tenant__name")
-    raw_id_fields = ("user",)
 
 
-@admin.register(Resource)
-class ResourceAdmin(admin.ModelAdmin):
-    list_display = ("code", "title", "category", "grade", "price_kes", "is_active")
-    list_filter = ("category", "grade", "is_active")
-    search_fields = ("code", "title")
-
-
-# Personal data of children: viewable here, never editable, and the most sensitive fields are hidden entirely.
 @admin.register(AdmissionApplication)
 class AdmissionApplicationAdmin(ReadOnlyAdmin):
     list_display = ("applicant_full_name", "target_grade", "status", "kpsea_score", "kjsea_score",
                     "residence", "previous_school", "guardian_name", "created_at", "tenant")
     list_filter = ("target_grade", "status", "tenant")
     search_fields = ("applicant_full_name", "guardian_name")
-    exclude = ("nemis_upi", "guardian_phone", "date_of_birth", "birth_certificate_no")
+    exclude = ("nemis_upi", "guardian_phone", "date_of_birth", "birth_certificate_no",
+               "protected_document_path")
+
 
 @admin.register(LearnerProfile)
 class LearnerProfileAdmin(ReadOnlyAdmin):
@@ -63,7 +69,6 @@ class LearnerProfileAdmin(ReadOnlyAdmin):
     exclude = ("nemis_upi", "guardian_phone", "date_of_birth")
 
 
-# Created only by the server after M-Pesa confirms a payment, so they are view-only here too.
 @admin.register(PaymentIntent)
 class PaymentIntentAdmin(ReadOnlyAdmin):
     list_display = ("id", "user", "amount_kes", "status", "mpesa_receipt", "created_at")
@@ -74,3 +79,157 @@ class PaymentIntentAdmin(ReadOnlyAdmin):
 @admin.register(ResourceEntitlement)
 class ResourceEntitlementAdmin(ReadOnlyAdmin):
     list_display = ("user", "resource_code", "mpesa_receipt", "unlocked_at")
+
+
+# ---------------------------------------------------------------- Elimu Library: upload resources
+class ResourceAdminForm(forms.ModelForm):
+    upload = forms.FileField(required=False, help_text="PDF, JPG or PNG, up to 25 MB. On edit, leave empty to keep the current file.")
+
+    class Meta:
+        model = Resource
+        fields = ("code", "title", "category", "grade", "subject", "pages", "excerpt", "price_kes", "is_active")
+
+    def clean_code(self):
+        code = self.cleaned_data["code"].strip()
+        if not CODE_RE.match(code):
+            raise forms.ValidationError("Use 3-48 letters, numbers, dashes or underscores, e.g. G8-MATH-S1.")
+        return code
+
+    def clean_price_kes(self):
+        price = self.cleaned_data["price_kes"]
+        if price is None or price < 1:
+            raise forms.ValidationError("Price must be at least KES 1.")
+        return price
+
+    def clean_grade(self):
+        grade = self.cleaned_data.get("grade", "")
+        if grade and grade not in Resource.LEVELS:
+            raise forms.ValidationError("Grade must be PP1, PP2, or Grade 1 to Grade 12 (exactly like that).")
+        return grade
+
+    def clean(self):
+        data = super().clean()
+        upload = data.get("upload")
+        if self.instance.pk is None and upload is None:
+            raise forms.ValidationError("Choose the file to upload.")
+        self._file = None
+        if upload is not None:
+            try:
+                digest, _mime, ext = inspect_admission_document(upload, max_bytes=MAX_RESOURCE_BYTES)
+            except DjangoValidationError as exc:
+                raise forms.ValidationError(exc.messages)
+            try:
+                scan_upload(upload)
+            except MalwareFound as exc:
+                raise forms.ValidationError(f"The file failed the malware scan ({exc.signature[:40]}).")
+            except ScanUnavailable:
+                raise forms.ValidationError("The malware scanner is unavailable, so the upload was refused. Try again shortly.")
+            self._file = (upload, digest, ext)
+        return data
+
+
+@admin.register(Resource)
+class ResourceAdmin(admin.ModelAdmin):
+    form = ResourceAdminForm
+    list_display = ("code", "title", "grade", "category", "price_kes", "is_active", "created_at")
+    list_filter = ("grade", "category", "is_active")
+    search_fields = ("code", "title")
+    fields = ("code", "title", "category", "grade", "subject", "pages", "excerpt", "price_kes", "upload", "is_active")
+
+    def get_readonly_fields(self, request, obj=None):
+        return ("code",) if obj else ()  # buyers' unlocks are tied to the code, so it never changes
+
+    def has_delete_permission(self, request, obj=None):
+        return False  # untick "is active" to take a resource off sale; buyers keep what they paid for
+
+    def save_model(self, request, obj, form, change):
+        info = getattr(form, "_file", None)
+        old_path = obj.file_path if change else ""
+        if info:
+            upload, digest, ext = info
+            rel = f"{uuid.uuid4().hex}{ext}"  # server-made name; the uploaded filename is discarded
+            dest = resolve_under(LIBRARY_ROOT, rel)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            with open(dest, "xb") as fh:
+                for chunk in upload.chunks():
+                    fh.write(chunk)
+            obj.file_path, obj.file_sha256 = rel, digest
+        super().save_model(request, obj, form, change)
+        if info and old_path:
+            try:
+                resolve_under(LIBRARY_ROOT, old_path).unlink(missing_ok=True)
+            except Exception:
+                pass
+        log_event(action="RESOURCE_UPLOADED" if info else "RESOURCE_EDITED", object_type="Resource",
+                  object_id=obj.code, request=request, metadata={"price": str(obj.price_kes), "active": obj.is_active})
+
+
+# ---------------------------------------------------------------- Subscriptions
+class SubscriptionPaymentForm(forms.ModelForm):
+    class Meta:
+        model = SubscriptionPayment
+        fields = ("tenant", "amount_kes", "mpesa_receipt")
+
+    def clean_mpesa_receipt(self):
+        value = self.cleaned_data["mpesa_receipt"].strip().upper()
+        if SubscriptionPayment.objects.filter(mpesa_receipt=value).exists():
+            raise forms.ValidationError("This M-Pesa code was already recorded.")
+        return value
+
+    def clean(self):
+        data = super().clean()
+        tenant, amount = data.get("tenant"), data.get("amount_kes")
+        if tenant and amount is not None and amount < tenant.subscription_fee_kes:
+            raise forms.ValidationError(f"The monthly subscription is KES {tenant.subscription_fee_kes}. This amount is too low.")
+        return data
+
+
+@admin.register(SubscriptionPayment)
+class SubscriptionPaymentAdmin(admin.ModelAdmin):
+    """Record a school's monthly M-Pesa payment here. Only the platform owner (superuser) can add rows; nobody can edit or delete."""
+
+    list_display = ("tenant", "amount_kes", "mpesa_receipt", "period_start", "period_end", "recorded_by", "created_at")
+    list_filter = ("tenant",)
+    search_fields = ("mpesa_receipt", "tenant__name")
+    form = SubscriptionPaymentForm
+
+    def has_add_permission(self, request):
+        return request.user.is_superuser
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def get_readonly_fields(self, request, obj=None):
+        return ("tenant", "amount_kes", "mpesa_receipt", "period_start", "period_end", "recorded_by") if obj else ()
+
+    def save_model(self, request, obj, form, change):
+        obj.recorded_by = request.user
+        obj.save()
+        log_event(action="SUBSCRIPTION_PAYMENT_RECORDED", object_type="SchoolTenant", object_id=obj.tenant_id,
+                  request=request, tenant_id=obj.tenant_id,
+                  metadata={"receipt": obj.mpesa_receipt, "amount": str(obj.amount_kes), "until": obj.period_end.isoformat()})
+
+
+# ---------------------------------------------------------------- e-Records: who takes which class's roll
+@admin.register(ClassAssignment)
+class ClassAssignmentAdmin(admin.ModelAdmin):
+    list_display = ("user", "tenant", "grade", "stream")
+    list_filter = ("tenant", "grade")
+
+
+@admin.register(AttendanceRecord)
+class AttendanceRecordAdmin(ReadOnlyAdmin):
+    list_display = ("date", "learner", "status", "reason", "marked_by", "updated_by", "tenant")
+    list_filter = ("date", "status", "tenant")
+
+
+@admin.register(SmsOutbox)
+class SmsOutboxAdmin(ReadOnlyAdmin):
+    """Every guardian SMS, sent or simulated. The phone number is hidden."""
+
+    list_display = ("created_at", "date", "learner", "status", "attempts", "message")
+    list_filter = ("status", "date", "tenant")
+    exclude = ("msisdn",)
