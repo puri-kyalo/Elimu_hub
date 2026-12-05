@@ -3,6 +3,12 @@ from django.http import FileResponse
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 from .attendance_views import ClassListView, RollCallView
+from .marks_views import AssessmentView, MarkClassesView, MarksEntryView
+from .analytics_views import AnalyticsOverviewView
+from .competency_views import CompetencyClassesView, CompetencyRatingView
+from .fee_views import FeeItemView, FeeLedgerView, FeeOptInView, FeePaymentView, FeeReverseView, FeeStatementView
+from .report_views import ParentChildrenView, ParentFeesView, ParentReportView, TermReportView
+from .principal_views import PrincipalActivityView, PrincipalLearnersView, PrincipalOverviewView, PrincipalSmsView, PrincipalStaffView
 
 from .auth_views import CsrfView, LoginView, LogoutView, MeView, OtpConfirmView, OtpEnrollView
 from .store_views import (
@@ -36,5 +42,26 @@ urlpatterns = [
     path("api/v1/store/dev/simulate-payment/<uuid:payment_id>/",
           SimulatePaymentView.as_view(), name="simulate-payment"),
     path("api/v1/attendance/classes/", ClassListView.as_view(), name="attendance-classes"),
-    path("api/v1/attendance/roll-call/", RollCallView.as_view(), name="roll-call"),      
+    path("api/v1/attendance/roll-call/", RollCallView.as_view(), name="roll-call"),  
+    path("api/v1/marks/classes/", MarkClassesView.as_view(), name="marks-classes"),
+    path("api/v1/marks/assessments/", AssessmentView.as_view(), name="marks-assessments"),
+    path("api/v1/marks/entry/", MarksEntryView.as_view(), name="marks-entry"),
+    path("api/v1/analytics/overview/", AnalyticsOverviewView.as_view(), name="analytics-overview"),
+    path("api/v1/competencies/classes/", CompetencyClassesView.as_view(), name="competency-classes"),
+    path("api/v1/competencies/", CompetencyRatingView.as_view(), name="competency-ratings"),
+    path("api/v1/fees/items/", FeeItemView.as_view(), name="fee-items"),
+    path("api/v1/fees/optin/", FeeOptInView.as_view(), name="fee-optin"),
+    path("api/v1/fees/ledger/", FeeLedgerView.as_view(), name="fee-ledger"),
+    path("api/v1/fees/statement/", FeeStatementView.as_view(), name="fee-statement"),
+    path("api/v1/fees/payments/", FeePaymentView.as_view(), name="fee-payments"),
+    path("api/v1/fees/payments/<int:pk>/reverse/", FeeReverseView.as_view(), name="fee-reverse"),
+    path("api/v1/marks/report/", TermReportView.as_view(), name="marks-report"),
+    path("api/v1/parent/children/", ParentChildrenView.as_view(), name="parent-children"),
+    path("api/v1/parent/fees/", ParentFeesView.as_view(), name="parent-fees"),
+    path("api/v1/parent/report/", ParentReportView.as_view(), name="parent-report"),
+    path("api/v1/principal/overview/", PrincipalOverviewView.as_view(), name="principal-overview"),
+    path("api/v1/principal/staff/", PrincipalStaffView.as_view(), name="principal-staff"),
+    path("api/v1/principal/activity/", PrincipalActivityView.as_view(), name="principal-activity"),
+    path("api/v1/principal/sms/", PrincipalSmsView.as_view(), name="principal-sms"),
+    path("api/v1/principal/learners/", PrincipalLearnersView.as_view(), name="principal-learners"),
 ]

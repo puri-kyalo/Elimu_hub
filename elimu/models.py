@@ -302,6 +302,196 @@ class SmsOutbox(models.Model):
         indexes = [models.Index(fields=["status", "created_at"])]
 
 
+# ---------------------------------------------------------------- e-Records: subjects, assessments, marks
+class Subject(models.Model):
+    tenant = models.ForeignKey(SchoolTenant, on_delete=models.CASCADE)
+    name = models.CharField(max_length=64)
+
+    class Meta:
+        unique_together = ("tenant", "name")
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
+class SubjectAssignment(models.Model):
+    """Which teacher teaches which subject to which class, e.g. Mr. Otieno: Mathematics, Grade 8 East."""
+
+    tenant = models.ForeignKey(SchoolTenant, on_delete=models.CASCADE)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    subject = models.ForeignKey(Subject, on_delete=models.CASCADE)
+    grade = models.CharField(max_length=16, choices=GradeLevel.choices)
+    stream = models.CharField(max_length=32, default="East")
+
+    class Meta:
+        unique_together = ("tenant", "user", "subject", "grade", "stream")
+
+    def __str__(self):
+        return f"{self.user} - {self.subject} - {self.grade} {self.stream}"
+
+
+class Assessment(models.Model):
+    """One test or exam for one subject in one grade (all streams share it)."""
+
+    tenant = models.ForeignKey(SchoolTenant, on_delete=models.CASCADE)
+    subject = models.ForeignKey(Subject, on_delete=models.CASCADE)
+    grade = models.CharField(max_length=16, choices=GradeLevel.choices)
+    name = models.CharField(max_length=100)
+    term = models.PositiveSmallIntegerField()  # 1, 2 or 3
+    year = models.PositiveSmallIntegerField()
+    out_of = models.PositiveSmallIntegerField(default=100)
+    kind = models.CharField(max_length=8, choices=[("CAT", "CAT / continuous assessment"), ("MIDTERM", "Mid-term"),
+                                                   ("SBA", "SBA / practical project"), ("ENDTERM", "End-of-term"), ("OTHER", "Other")],
+                            default="OTHER")
+    weight = models.PositiveSmallIntegerField(default=0)  # percent of the term's score; 0 = not weighted
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ("tenant", "subject", "grade", "term", "year", "name")
+        ordering = ["-year", "-term", "name"]
+
+    def __str__(self):
+        return f"{self.name} - {self.subject} - {self.grade} (T{self.term} {self.year})"
+
+
+class Mark(models.Model):
+    """A learner's score in an assessment. No row means the learner did not sit it."""
+
+    tenant = models.ForeignKey(SchoolTenant, on_delete=models.CASCADE)
+    assessment = models.ForeignKey(Assessment, on_delete=models.CASCADE, related_name="marks")
+    learner = models.ForeignKey(LearnerProfile, on_delete=models.CASCADE, related_name="marks")
+    score = models.DecimalField(max_digits=6, decimal_places=2)
+    entered_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = ("assessment", "learner")
+        indexes = [models.Index(fields=["tenant", "assessment"])]
+
+
+class CompetencyRating(models.Model):
+    """The class teacher's rating of one learner on one core competency for one term (EE/ME/AE/BE)."""
+
+    class Level(models.TextChoices):
+        EE = "EE", "Exceeds expectations"
+        ME = "ME", "Meets expectations"
+        AE = "AE", "Approaches expectations"
+        BE = "BE", "Below expectations"
+
+    tenant = models.ForeignKey(SchoolTenant, on_delete=models.CASCADE)
+    learner = models.ForeignKey(LearnerProfile, on_delete=models.CASCADE, related_name="competency_ratings")
+    competency = models.CharField(max_length=20)
+    term = models.PositiveSmallIntegerField()
+    year = models.PositiveSmallIntegerField()
+    level = models.CharField(max_length=2, choices=Level.choices)
+    rated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = ("learner", "competency", "term", "year")
+        indexes = [models.Index(fields=["tenant", "year", "term"])]
+
+    def __str__(self):
+        return f"{self.learner_id} {self.competency} T{self.term} {self.year}: {self.level}"
+
+
+# ---------------------------------------------------------------- school fees (bursar)
+class FeeItem(models.Model):
+    """One line of a grade's fee structure for a term: Tuition, Boarding, Transport, Lunch ...
+    A compulsory item is charged to every learner in the grade; an optional item only to learners opted in."""
+
+    tenant = models.ForeignKey(SchoolTenant, on_delete=models.CASCADE)
+    name = models.CharField(max_length=60)
+    grade = models.CharField(max_length=16, choices=GradeLevel.choices)
+    term = models.PositiveSmallIntegerField()
+    year = models.PositiveSmallIntegerField()
+    amount_kes = models.DecimalField(max_digits=10, decimal_places=2)
+    optional = models.BooleanField(default=False)
+
+    class Meta:
+        unique_together = ("tenant", "name", "grade", "term", "year")
+        indexes = [models.Index(fields=["tenant", "grade", "year", "term"])]
+
+    def __str__(self):
+        return f"{self.name} {self.grade} T{self.term} {self.year}: {self.amount_kes}"
+
+
+class FeeOptIn(models.Model):
+    tenant = models.ForeignKey(SchoolTenant, on_delete=models.CASCADE)
+    learner = models.ForeignKey(LearnerProfile, on_delete=models.CASCADE, related_name="fee_optins")
+    item = models.ForeignKey(FeeItem, on_delete=models.CASCADE, related_name="optins")
+
+    class Meta:
+        unique_together = ("learner", "item")
+
+
+class FeePayment(models.Model):
+    """Money received against a learner's fees. Append-only: a mistake is undone by a reversal row, never by editing or deleting."""
+
+    class Source(models.TextChoices):
+        MPESA = "MPESA", "M-Pesa"
+        BANK = "BANK", "Bank"
+        CASH = "CASH", "Cash"
+        BURSARY = "BURSARY", "Bursary"
+        CDF = "CDF", "CDF"
+
+    tenant = models.ForeignKey(SchoolTenant, on_delete=models.CASCADE)
+    learner = models.ForeignKey(LearnerProfile, on_delete=models.CASCADE, related_name="fee_payments")
+    term = models.PositiveSmallIntegerField()
+    year = models.PositiveSmallIntegerField()
+    amount_kes = models.DecimalField(max_digits=10, decimal_places=2)
+    source = models.CharField(max_length=8, choices=Source.choices)
+    reference = models.CharField(max_length=40, blank=True, default="")   # M-Pesa code, bank slip, receipt or award number
+    received_on = models.DateField()
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    reversal_of = models.OneToOneField("self", null=True, blank=True, on_delete=models.PROTECT, related_name="reversed_by")
+    reason = models.CharField(max_length=200, blank=True, default="")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["tenant", "source", "reference"], condition=~models.Q(reference=""),
+                                    name="fee_payment_reference_unique"),
+            models.CheckConstraint(condition=models.Q(amount_kes__gt=0), name="fee_payment_amount_positive"),
+        ]
+        indexes = [models.Index(fields=["tenant", "year", "term"])]
+
+    def save(self, *args, **kwargs):
+        if self.pk and not self._state.adding:
+            raise ValueError("Fee payments cannot be edited. Reverse the payment and record it again.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError("Fee payments cannot be deleted. Reverse the payment instead.")
+
+
+class ParentLink(models.Model):
+    """Which learners a parent or guardian may see. Without a link a parent sees nothing."""
+
+    tenant = models.ForeignKey(SchoolTenant, on_delete=models.CASCADE)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="parent_links")
+    learner = models.ForeignKey(LearnerProfile, on_delete=models.CASCADE, related_name="parent_links")
+    relationship = models.CharField(max_length=40, blank=True, default="")
+
+    class Meta:
+        unique_together = ("user", "learner")
+
+    def clean(self):
+        from django.core.exceptions import ValidationError
+        if self.learner_id and self.tenant_id and self.learner.tenant_id != self.tenant_id:
+            raise ValidationError("This learner belongs to a different school.")
+        if self.user_id and self.tenant_id and not TenantMembership.objects.filter(
+                user_id=self.user_id, tenant_id=self.tenant_id, role=TenantMembership.Role.PARENT, is_active=True).exists():
+            raise ValidationError("This user needs an active Parent membership in the school first.")
+
+    def __str__(self):
+        return f"{self.user} -> {self.learner_id}"
+
+
 # ---------------------------------------------------------------- store / M-Pesa
 class Resource(models.Model):
     LEVELS = {

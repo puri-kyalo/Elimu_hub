@@ -237,7 +237,7 @@
     }
   };
 
-  document.addEventListener('elimu:signed-in', () => { if (api.tenantId) loadAdmissionQueue(); });
+  document.addEventListener('elimu:signed-in', () => { if (api.tenantId && api.role !== 'PARENT') loadAdmissionQueue(); });
 
   // ---------------------------------------------------------------- admissions: Verify / Approve / Signed doc via the real API
   async function admissionAction(id, action) {
@@ -436,7 +436,7 @@
     foot.className = 'flex flex-wrap gap-2';
     foot.append(rc.submit, allPresent);
     wrap.append(bar, rc.summary, rc.msg, rc.body, foot);
-    panel.append(wrap);
+    mountTabs(panel, wrap);
   }
 
   function drawSummary() {
@@ -504,6 +504,7 @@
   }
 
   async function initRollCall() {
+    if (api.role === 'PARENT') return;   // parents only use the My Child page
     mountRollCall();
     if (!api.tenantId) { rc.msg.textContent = 'Sign in with a school account to use roll-call.'; return; }
     const r = await api.request('/api/v1/attendance/classes/');
@@ -526,6 +527,850 @@
   }
 
   document.addEventListener('elimu:signed-in', () => { initRollCall(); });
+
+  // ---------------------------------------------------------------- e-Records: marks entry (DOM only, no innerHTML)
+  const mk = { mounted: false, rows: [], assessment: null, stream: '' };
+  const mke = {};
+
+  function mkEl(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; }
+  function mkInput(type, cls, extra = {}) { const n = document.createElement('input'); n.type = type; n.className = cls; Object.assign(n, extra); return n; }
+  const MFIELD = 'rounded-xl border border-slate-300 px-3 py-2 text-slate-800 text-xs';
+
+  function mountTabs(panel, rollPane) {
+    const marksPane = mkEl('div', 'bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4');
+    marksPane.style.display = 'none';
+    const compPane = mkEl('div', 'bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4');
+    compPane.style.display = 'none';
+    const repPane = mkEl('div', 'bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4');
+    repPane.style.display = 'none';
+    const bar = mkEl('div', 'flex gap-2 mb-3');
+    const mkTab = (label, pane) => { const b = mkEl('button', 'px-4 py-2 rounded-xl font-bold text-xs cursor-pointer border', label); b.type = 'button'; b.addEventListener('click', () => select(pane, b)); return b; };
+    const tabs = [mkTab('Daily Roll-Call', rollPane), mkTab('Marks & Assessments', marksPane), mkTab('Competencies', compPane), mkTab('Term Report', repPane)];
+    function select(pane, btn) {
+      [rollPane, marksPane, compPane, repPane].forEach((p) => { p.style.display = p === pane ? '' : 'none'; });
+      tabs.forEach((t) => { const on = t === btn; t.style.cssText = on ? 'background:#065f46;color:#fff;border-color:#065f46' : 'background:#fff;color:#334155;border-color:#cbd5e1'; });
+    }
+    bar.append(...tabs);
+    panel.append(bar, rollPane, marksPane, compPane, repPane);
+    select(rollPane, tabs[0]);
+    mountMarks(marksPane);
+    mountCompetencies(compPane);
+    mountReport(repPane);
+  }
+
+  function mountMarks(pane) {
+    if (mk.mounted) return;
+    mk.mounted = true;
+    pane.append(mkEl('h1', 'text-lg sm:text-xl font-extrabold text-slate-900', 'Marks & Assessments'),
+      mkEl('p', 'text-xs text-slate-500', 'Choose your subject and class, pick the assessment, type each learner\'s mark and save. The CBC level is worked out for you. Leave a box empty for a learner who did not sit.'));
+    const bar = mkEl('div', 'flex flex-wrap items-center gap-2 text-xs');
+    mke.cls = mkEl('select', MFIELD + ' font-bold bg-slate-50');
+    mke.assess = mkEl('select', MFIELD + ' font-bold bg-slate-50');
+    const newBtn = mkEl('button', 'px-3 py-2 rounded-xl border border-slate-300 text-slate-700 font-bold cursor-pointer', '+ New assessment');
+    newBtn.type = 'button';
+    bar.append(mke.cls, mke.assess, newBtn);
+
+    mke.form = mkEl('div', 'flex flex-wrap items-end gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs');
+    mke.form.style.display = 'none';
+    const lab = (t, input) => { const w = mkEl('label', 'flex flex-col gap-1 font-bold text-slate-700', t); w.append(input); return w; };
+    mke.fName = mkInput('text', MFIELD, { placeholder: 'e.g. Term 3 End-of-Term Exam', maxLength: 100 });
+    mke.fTerm = mkEl('select', MFIELD); [1, 2, 3].forEach((t) => { const o = mkEl('option', '', `Term ${t}`); o.value = t; mke.fTerm.append(o); });
+    mke.fYear = mkInput('number', MFIELD, { min: 2000, max: 2100 }); mke.fYear.style.width = '90px';
+    mke.fOut = mkInput('number', MFIELD, { min: 1, max: 1000, value: 100 }); mke.fOut.style.width = '90px';
+    mke.fKind = mkEl('select', MFIELD); [['CAT', 'CAT'], ['MIDTERM', 'Mid-term'], ['SBA', 'SBA / practical'], ['ENDTERM', 'End-of-term'], ['OTHER', 'Other']].forEach(([v, n]) => { const o = mkEl('option', '', n); o.value = v; mke.fKind.append(o); });
+    mke.fWeight = mkInput('number', MFIELD, { min: 0, max: 100, value: 0 }); mke.fWeight.style.width = '80px';
+    const create = mkEl('button', 'px-4 py-2 rounded-xl bg-emerald-800 text-white font-bold cursor-pointer', 'Create');
+    create.type = 'button';
+    mke.form.append(lab('Name', mke.fName), lab('Type', mke.fKind), lab('Term', mke.fTerm), lab('Year', mke.fYear), lab('Out of', mke.fOut), lab('Weight %', mke.fWeight), create);
+
+    mke.summary = mkEl('div', 'flex flex-wrap gap-2 text-xs font-bold');
+    mke.msg = mkEl('p', 'text-xs font-semibold text-slate-600', '');
+    mke.body = mkEl('div', 'divide-y divide-slate-100 border border-slate-200 rounded-xl');
+    mke.save = mkEl('button', 'px-5 py-2.5 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white font-extrabold cursor-pointer disabled:opacity-40', 'Save marks');
+    mke.save.type = 'button'; mke.save.disabled = true;
+    pane.append(bar, mke.form, mke.summary, mke.msg, mke.body, mke.save);
+
+    newBtn.addEventListener('click', () => { mke.form.style.display = mke.form.style.display === 'none' ? 'flex' : 'none'; });
+    mke.cls.addEventListener('change', loadAssessments);
+    mke.assess.addEventListener('change', loadEntry);
+    create.addEventListener('click', createAssessment);
+    mke.save.addEventListener('click', saveMarks);
+  }
+
+  const selectedClass = () => { const [sid, grade, stream] = (mke.cls.value || '||').split('|'); return { sid, grade, stream }; };
+
+  async function initMarks() {
+    if (api.role === 'PARENT') return;   // parents only use the My Child page
+    if (!api.tenantId || !mke.cls) return;
+    const r = await api.request('/api/v1/marks/classes/');
+    if (!r.ok) { mke.msg.textContent = r.status === 403 ? 'Marks entry is for teachers, heads of department and the principal.' : errorText(r); return; }
+    mke.fYear.value = r.data.year;
+    const list = r.data.results || [];
+    mke.cls.replaceChildren(...list.map((c) => { const o = mkEl('option', '', `${c.subject} · ${c.grade} ${c.stream} (${c.learners})`); o.value = `${c.subject_id}|${c.grade}|${c.stream}`; return o; }));
+    if (!list.length) { mke.msg.textContent = 'No subject has been assigned to you yet. Ask the principal.'; return; }
+    await loadAssessments();
+  }
+
+  async function loadAssessments() {
+    const { sid, grade } = selectedClass();
+    mk.assessment = null; mk.rows = []; drawMarks();
+    if (!sid) return;
+    const r = await api.request(`/api/v1/marks/assessments/?subject=${encodeURIComponent(sid)}&grade=${encodeURIComponent(grade)}`);
+    if (!r.ok) { mke.assess.replaceChildren(); mke.msg.textContent = errorText(r); return; }
+    const list = r.data.results || [];
+    mke.assess.replaceChildren(...list.map((a) => { const o = mkEl('option', '', `${a.name} · T${a.term} ${a.year} · /${a.out_of}`); o.value = a.id; return o; }));
+    mke.msg.textContent = list.length ? '' : 'No assessment yet for this subject and grade. Click "+ New assessment".';
+    if (list.length) await loadEntry();
+  }
+
+  async function createAssessment() {
+    const { sid, grade } = selectedClass();
+    const r = await api.request('/api/v1/marks/assessments/', { json: { subject_id: Number(sid), grade, name: mke.fName.value.trim(), term: Number(mke.fTerm.value), year: Number(mke.fYear.value), out_of: Number(mke.fOut.value), kind: mke.fKind.value, weight: Number(mke.fWeight.value || 0) } });
+    if (!r.ok) { showToast('Not created: ' + errorText(r), 'danger'); return; }
+    showToast('Assessment created.', 'success');
+    mke.fName.value = ''; mke.form.style.display = 'none';
+    await loadAssessments();
+    mke.assess.value = r.data.id;
+    await loadEntry();
+  }
+
+  async function loadEntry() {
+    const { stream } = selectedClass();
+    if (!mke.assess.value) return;
+    const r = await api.request(`/api/v1/marks/entry/?assessment=${encodeURIComponent(mke.assess.value)}&stream=${encodeURIComponent(stream)}`);
+    if (!r.ok) { mk.rows = []; mk.assessment = null; drawMarks(); mke.msg.textContent = errorText(r); return; }
+    mk.assessment = r.data.assessment; mk.stream = stream;
+    mk.rows = r.data.rows.map((x) => ({ ...x, input: x.score === null ? '' : String(x.score) }));
+    mke.msg.textContent = '';
+    drawMarks();
+  }
+
+  function markProblem(row) {
+    if (row.input === '') return '';
+    const v = Number(row.input);
+    if (!Number.isFinite(v) || v < 0 || v > mk.assessment.out_of) return `0 to ${mk.assessment.out_of}`;
+    if (!/^\d+(\.\d{1,2})?$/.test(row.input)) return 'max 2 decimals';
+    return '';
+  }
+
+  function drawSummaryOnly() {
+    const out = mk.assessment ? mk.assessment.out_of : 100;
+    const nums = mk.rows.filter((r) => r.input !== '' && !markProblem(r)).map((r) => Number(r.input));
+    const avg = nums.length ? (nums.reduce((a, b) => a + b, 0) / nums.length) : null;
+    const pill = (t, bg) => { const p = mkEl('span', 'px-3 py-1 rounded-full text-white', t); p.style.background = bg; return p; };
+    mke.summary.replaceChildren(
+      pill(`Entered: ${nums.length}/${mk.rows.length}`, '#334155'),
+      pill(`Average: ${avg === null ? '-' : (avg / out * 100).toFixed(1) + '%'}`, '#065f46'),
+      pill(`Highest: ${nums.length ? Math.max(...nums) : '-'}`, '#1d4ed8'),
+      pill(`Lowest: ${nums.length ? Math.min(...nums) : '-'}`, '#b45309'));
+    mke.save.disabled = !mk.rows.length || mk.rows.some((r) => markProblem(r));
+  }
+
+  function drawMarks() {
+    const out = mk.assessment ? mk.assessment.out_of : 100;
+    drawSummaryOnly();
+    mke.body.replaceChildren(...mk.rows.map((r) => {
+      const row = mkEl('div', 'flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs');
+      const who = mkEl('div'); who.append(mkEl('span', 'font-mono font-bold text-slate-500 mr-2', r.admission_number), mkEl('span', 'font-bold text-slate-900', r.full_name));
+      const right = mkEl('div', 'flex items-center gap-2');
+      const inp = mkInput('text', MFIELD, { value: r.input, placeholder: `/${out}`, inputMode: 'decimal' });
+      inp.style.width = '90px';
+      const problem = mkEl('span', 'text-rose-700 font-bold', markProblem(r));
+      const level = mkEl('span', 'font-extrabold text-emerald-800 w-20 text-right', r.level ? `${r.level} · ${r.percent}%` : '');
+      inp.addEventListener('input', () => { r.input = inp.value.trim(); r.level = ''; level.textContent = ''; problem.textContent = markProblem(r); drawSummaryOnly(); });
+      right.append(inp, problem, level);
+      row.append(who, right);
+      return row;
+    }));
+  }
+
+  async function saveMarks() {
+    mke.save.disabled = true;
+    const entries = mk.rows.map((r) => ({ learner_id: r.learner_id, score: r.input === '' ? null : r.input }));
+    const r = await api.request('/api/v1/marks/entry/', { json: { assessment: mk.assessment.id, stream: mk.stream, entries } });
+    if (r.ok) { showToast(`Marks saved: ${r.data.created} new, ${r.data.changed} corrected, ${r.data.cleared} cleared.`, 'success'); await loadEntry(); }
+    else { showToast('Marks not saved: ' + errorText(r), 'danger'); mke.save.disabled = false; }
+  }
+
+  document.addEventListener('elimu:signed-in', () => { initMarks(); });
+
+  // ---------------------------------------------------------------- e-Records: competency ratings (class teacher, once a term)
+  const cp = { mounted: false, rows: [], comps: [], ratings: {}, term: 3, year: 2026 };
+  const cpe = {};
+  const LEVEL_STYLE = { EE: 'background:#047857;color:#fff', ME: 'background:#a7f3d0;color:#064e3b', AE: 'background:#fde68a;color:#78350f', BE: 'background:#fecdd3;color:#881337' };
+
+  function mountCompetencies(pane) {
+    if (cp.mounted) return;
+    cp.mounted = true;
+    pane.append(mkEl('h1', 'text-lg sm:text-xl font-extrabold text-slate-900', 'Competency Ratings'),
+      mkEl('p', 'text-xs text-slate-500', 'Once a term, rate each learner on the six core competencies: EE (exceeds), ME (meets), AE (approaches) or BE (below). Tap a level again to clear it.'));
+    const bar = mkEl('div', 'flex flex-wrap items-center gap-2 text-xs');
+    cpe.cls = mkEl('select', MFIELD + ' font-bold bg-slate-50');
+    cpe.term = mkEl('select', MFIELD + ' font-bold bg-slate-50'); [1, 2, 3].forEach((t) => { const o = mkEl('option', '', `Term ${t}`); o.value = t; cpe.term.append(o); });
+    cpe.term.value = '3';
+    bar.append(cpe.cls, cpe.term);
+    cpe.msg = mkEl('p', 'text-xs font-semibold text-slate-600', '');
+    cpe.body = mkEl('div', 'divide-y divide-slate-100 border border-slate-200 rounded-xl');
+    cpe.save = mkEl('button', 'px-5 py-2.5 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white font-extrabold cursor-pointer disabled:opacity-40', 'Save ratings');
+    cpe.save.type = 'button'; cpe.save.disabled = true;
+    pane.append(bar, cpe.msg, cpe.body, cpe.save);
+    cpe.cls.addEventListener('change', loadRatings);
+    cpe.term.addEventListener('change', loadRatings);
+    cpe.save.addEventListener('click', saveRatings);
+  }
+
+  async function initCompetencies() {
+    if (api.role === 'PARENT') return;   // parents only use the My Child page
+    if (!api.tenantId || !cpe.cls) return;
+    const r = await api.request('/api/v1/competencies/classes/');
+    if (!r.ok) { cpe.msg.textContent = r.status === 403 ? 'Ratings are for teachers, heads of department and the principal.' : errorText(r); return; }
+    cp.year = r.data.year;
+    const list = r.data.results || [];
+    cpe.cls.replaceChildren(...list.map((c) => { const o = mkEl('option', '', `${c.grade} ${c.stream} (${c.learners})`); o.value = `${c.grade}|${c.stream}`; return o; }));
+    if (!list.length) { cpe.msg.textContent = 'No class has been assigned to you yet. Ask the principal.'; drawRatings(); return; }
+    await loadRatings();
+  }
+
+  async function loadRatings() {
+    const [grade, stream] = (cpe.cls.value || '|').split('|');
+    cp.rows = []; cp.ratings = {}; drawRatings();
+    if (!grade) return;
+    cpe.msg.textContent = 'Loading...';
+    const r = await api.request(`/api/v1/competencies/?grade=${encodeURIComponent(grade)}&stream=${encodeURIComponent(stream)}&term=${cpe.term.value}&year=${cp.year}`);
+    if (!r.ok) { cpe.msg.textContent = r.status === 403 ? 'You are not assigned to this class.' : errorText(r); return; }
+    cp.rows = r.data.rows; cp.comps = r.data.competencies; cp.grade = grade; cp.stream = stream;
+    cp.ratings = {};
+    cp.rows.forEach((x) => { cp.ratings[x.learner_id] = { ...x.ratings }; });
+    cpe.msg.textContent = cp.rows.length ? '' : 'No learners in this class yet.';
+    drawRatings();
+  }
+
+  function drawRatings() {
+    const rows = cp.rows.map((x) => {
+      const row = mkEl('div', 'p-3 space-y-2');
+      row.append(mkEl('p', 'text-sm font-bold text-slate-900', `${x.full_name} · ${x.admission_number}`));
+      const grid = mkEl('div', 'grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1');
+      cp.comps.forEach((c) => {
+        const line = mkEl('div', 'flex items-center justify-between gap-2 text-xs');
+        line.append(mkEl('span', 'font-semibold text-slate-700', c.name));
+        const group = mkEl('span', 'flex gap-1');
+        ['EE', 'ME', 'AE', 'BE'].forEach((lv) => {
+          const b = mkEl('button', 'px-2 py-1 rounded-lg font-bold border cursor-pointer', lv); b.type = 'button';
+          b.style.cssText = cp.ratings[x.learner_id][c.code] === lv ? LEVEL_STYLE[lv] : 'background:#fff;color:#64748b;border-color:#cbd5e1';
+          b.addEventListener('click', () => {
+            const cur = cp.ratings[x.learner_id];
+            if (cur[c.code] === lv) delete cur[c.code]; else cur[c.code] = lv;
+            drawRatings(); cpe.save.disabled = false;
+          });
+          group.append(b);
+        });
+        line.append(group); grid.append(line);
+      });
+      row.append(grid); return row;
+    });
+    cpe.body.replaceChildren(...rows);
+  }
+
+  async function saveRatings() {
+    cpe.save.disabled = true;
+    const entries = cp.rows.map((x) => {
+      const mine = cp.ratings[x.learner_id], ratings = {};
+      cp.comps.forEach((c) => { ratings[c.code] = mine[c.code] || null; });   // null clears a rating the teacher removed
+      return { learner_id: x.learner_id, ratings };
+    });
+    const r = await api.request('/api/v1/competencies/', { json: { grade: cp.grade, stream: cp.stream, term: Number(cpe.term.value), year: cp.year, entries } });
+    if (r.ok) { showToast(`Ratings saved: ${r.data.created} new, ${r.data.changed} changed, ${r.data.cleared} cleared.`, 'success'); await loadRatings(); }
+    else { showToast('Ratings not saved: ' + errorText(r), 'danger'); cpe.save.disabled = false; }
+  }
+
+  document.addEventListener('elimu:signed-in', () => { initCompetencies(); });
+
+  // ---------------------------------------------------------------- e-Records: term report (weighted scores and class position)
+  const rp = { mounted: false };
+  const rpe = {};
+
+  function mountReport(pane) {
+    if (rp.mounted) return;
+    rp.mounted = true;
+    pane.append(mkEl('h1', 'text-lg sm:text-xl font-extrabold text-slate-900', 'Term Report'),
+      mkEl('p', 'text-xs text-slate-500', 'Each learner\'s score per subject, combined by the assessment weights (CAT 20%, End-term 60% and so on), with the CBC level and class position. For the class teacher, heads of department and the principal.'));
+    const bar = mkEl('div', 'flex flex-wrap items-center gap-2 text-xs');
+    rpe.cls = mkEl('select', MFIELD + ' font-bold bg-slate-50');
+    rpe.term = mkEl('select', MFIELD + ' font-bold bg-slate-50'); [1, 2, 3].forEach((t) => { const o = mkEl('option', '', `Term ${t}`); o.value = t; rpe.term.append(o); });
+    rpe.term.value = '3';
+    bar.append(rpe.cls, rpe.term);
+    rpe.msg = mkEl('p', 'text-xs font-semibold text-slate-600', '');
+    rpe.body = mkEl('div', 'overflow-x-auto border border-slate-200 rounded-xl');
+    rpe.note = mkEl('p', 'text-[11px] text-slate-500', '* The learner missed an assessment, so the score uses the ones they sat. "avg" means no weights were set, so it is a plain average.');
+    pane.append(bar, rpe.msg, rpe.body, rpe.note);
+    rpe.cls.addEventListener('change', loadReport);
+    rpe.term.addEventListener('change', loadReport);
+  }
+
+  async function initReport() {
+    if (api.role === 'PARENT') return;   // parents only use the My Child page
+    if (!api.tenantId || !rpe.cls) return;
+    const r = await api.request('/api/v1/competencies/classes/');
+    if (!r.ok) { rpe.msg.textContent = r.status === 403 ? 'The term report is for teachers, heads of department and the principal.' : errorText(r); return; }
+    rp.year = r.data.year;
+    const list = r.data.results || [];
+    rpe.cls.replaceChildren(...list.map((c) => { const o = mkEl('option', '', `${c.grade} ${c.stream} (${c.learners})`); o.value = `${c.grade}|${c.stream}`; return o; }));
+    if (!list.length) { rpe.msg.textContent = 'No class has been assigned to you yet. Ask the principal.'; return; }
+    await loadReport();
+  }
+
+  async function loadReport() {
+    const [grade, stream] = (rpe.cls.value || '|').split('|');
+    rpe.body.replaceChildren();
+    if (!grade) return;
+    rpe.msg.textContent = 'Loading...';
+    const r = await api.request(`/api/v1/marks/report/?grade=${encodeURIComponent(grade)}&stream=${encodeURIComponent(stream)}&term=${rpe.term.value}&year=${rp.year}`);
+    if (!r.ok) { rpe.msg.textContent = r.status === 403 ? 'The term report is only for the class teacher of this class.' : errorText(r); return; }
+    const d = r.data;
+    rpe.msg.textContent = !d.subjects.length ? 'No assessments for this term yet.' : '';
+    const table = mkEl('table', 'w-full text-left border-collapse text-xs');
+    const head = mkEl('tr', 'bg-slate-50 text-[11px] font-bold uppercase text-slate-500 border-b border-slate-200');
+    ['Pos', 'Learner', ...d.subjects, 'Overall'].forEach((h) => head.append(mkEl('th', 'py-2 px-3', h)));
+    const thead = mkEl('thead'); thead.append(head);
+    const tbody = mkEl('tbody', 'divide-y divide-slate-100');
+    d.rows.slice().sort((a, b) => (a.position || 9999) - (b.position || 9999)).forEach((x) => {
+      const tr = mkEl('tr');
+      tr.append(mkEl('td', 'py-2 px-3 font-extrabold', x.position ? `${x.position}/${d.class_size}` : '-'), mkEl('td', 'py-2 px-3 font-bold', `${x.full_name} · ${x.admission_number}`));
+      d.subjects.forEach((s) => {
+        const v = x.scores[s];
+        tr.append(mkEl('td', 'py-2 px-3 font-mono', v ? `${v.percent}% ${v.level}${v.complete ? '' : ' *'}${v.basis === 'average' ? ' avg' : ''}` : '-'));
+      });
+      tr.append(mkEl('td', 'py-2 px-3 font-mono font-extrabold', x.overall ? `${x.overall.percent}% ${x.overall.level}` : '-'));
+      tbody.append(tr);
+    });
+    table.append(thead, tbody); rpe.body.replaceChildren(table);
+  }
+
+  document.addEventListener('elimu:signed-in', () => { initReport(); });
+
+  // ---------------------------------------------------------------- parents: their own child's report and school fees (read-only)
+  const pa = { built: false };
+  const kesP = (n) => 'KES ' + Number(n || 0).toLocaleString('en-KE', { maximumFractionDigits: 2 });
+
+  function buildParent() {
+    if (pa.built) return;
+    pa.built = true;
+    const container = document.getElementById('mod-records').parentElement;
+    const section = mkEl('section', 'module-panel hidden space-y-6'); section.id = 'mod-parent';
+    const card = mkEl('div', 'bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4');
+    card.append(mkEl('h1', 'text-lg sm:text-xl font-extrabold text-slate-900', 'My Child'),
+      mkEl('p', 'text-xs text-slate-500', 'Your child\'s term report and school fees. This page is read-only.'));
+    const bar = mkEl('div', 'flex flex-wrap items-center gap-2 text-xs');
+    pa.kid = mkEl('select', MFIELD + ' font-bold bg-slate-50');
+    pa.term = mkEl('select', MFIELD + ' font-bold bg-slate-50'); [1, 2, 3].forEach((t) => { const o = mkEl('option', '', `Term ${t}`); o.value = t; pa.term.append(o); });
+    pa.term.value = '3';
+    bar.append(pa.kid, pa.term);
+    pa.msg = mkEl('p', 'text-xs font-semibold text-slate-600', '');
+    pa.report = mkEl('div', 'p-4 rounded-xl border border-slate-200 space-y-2 text-xs');
+    pa.fees = mkEl('div', 'p-4 rounded-xl border border-slate-200 space-y-2 text-xs');
+    card.append(bar, pa.msg, pa.report, pa.fees); section.append(card); container.append(section);
+    const nav = document.querySelector('nav.space-y-1');
+    // a parent only needs this page, so the staff modules are hidden from them
+    nav.querySelectorAll('.nav-btn').forEach((b) => { b.style.display = 'none'; });
+    const btn = mkEl('button', 'nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl transition cursor-pointer'); btn.type = 'button'; btn.dataset.mod = 'parent';
+    btn.append(mkEl('span', '', 'My Child'));
+    btn.addEventListener('click', () => window.switchModule('parent'));
+    nav.prepend(btn);
+    pa.kid.addEventListener('change', loadParent);
+    pa.term.addEventListener('change', loadParent);
+  }
+
+  async function initParent() {
+    if (api.role !== 'PARENT' || !api.tenantId) return;
+    buildParent();
+    window.switchModule('parent');
+    const r = await api.request('/api/v1/parent/children/');
+    if (!r.ok) { pa.msg.textContent = errorText(r); return; }
+    const kids = r.data.results || [];
+    pa.kid.replaceChildren(...kids.map((k) => { const o = mkEl('option', '', `${k.full_name} · ${k.grade} ${k.stream}`); o.value = k.learner_id; return o; }));
+    if (!kids.length) { pa.msg.textContent = 'No child is linked to your account yet. Please ask the school office to link your child.'; return; }
+    await loadParent();
+  }
+
+  async function loadParent() {
+    const id = pa.kid.value, year = new Date().getFullYear();
+    if (!id) return;
+    pa.msg.textContent = 'Loading...';
+    const q = `learner_id=${encodeURIComponent(id)}&term=${pa.term.value}&year=${year}`;
+    const [rep, fee] = await Promise.all([api.request('/api/v1/parent/report/?' + q), api.request('/api/v1/parent/fees/?' + q)]);
+    pa.msg.textContent = '';
+
+    const R = pa.report; R.replaceChildren(mkEl('p', 'text-sm font-extrabold text-slate-900', 'Term report'));
+    if (!rep.ok) R.append(mkEl('p', 'text-slate-500', errorText(rep)));
+    else if (!rep.data.subjects.length) R.append(mkEl('p', 'text-slate-500', 'No results have been entered for this term yet.'));
+    else {
+      rep.data.subjects.forEach((s) => {
+        const v = rep.data.scores[s];
+        const line = mkEl('div', 'flex justify-between border-b border-slate-100 py-1');
+        line.append(mkEl('span', 'font-semibold text-slate-700', s), mkEl('span', 'font-mono font-bold', v ? `${v.percent}% · ${v.level}${v.complete ? '' : ' (some assessments not sat)'}` : 'not yet'));
+        R.append(line);
+      });
+      const o = rep.data.overall;
+      R.append(mkEl('p', 'font-extrabold text-slate-900 pt-1', o ? `Overall ${o.percent}% · ${o.level} · Position ${rep.data.position} of ${rep.data.class_size}` : 'Overall: not available yet'));
+    }
+
+    const F = pa.fees; F.replaceChildren(mkEl('p', 'text-sm font-extrabold text-slate-900', 'School fees'));
+    if (!fee.ok) { F.append(mkEl('p', 'text-slate-500', errorText(fee))); return; }
+    const f = fee.data;
+    if (!f.terms.length) F.append(mkEl('p', 'text-slate-500', 'No fees have been set for this year yet.'));
+    f.terms.forEach((t) => {
+      const line = mkEl('div', 'flex flex-wrap justify-between gap-2 border-b border-slate-100 py-1');
+      line.append(mkEl('span', 'font-bold text-slate-800', `Term ${t.term}`), mkEl('span', 'font-mono', `Charged ${kesP(t.charged)} · Paid ${kesP(t.paid)}`),
+        mkEl('span', 'font-mono font-extrabold ' + (t.balance > 0 ? 'text-rose-700' : 'text-emerald-700'), t.balance > 0 ? `Balance ${kesP(t.balance)}` : 'Cleared'));
+      F.append(line);
+    });
+    if (f.items.length) { F.append(mkEl('p', 'font-bold text-slate-700 pt-2', `What Term ${f.term} covers`)); f.items.forEach((i) => F.append(mkEl('p', 'font-mono', `${i.name}: ${kesP(i.amount)}`))); }
+    if (f.payments.length) {
+      F.append(mkEl('p', 'font-bold text-slate-700 pt-2', `Payments received in Term ${f.term}`));
+      f.payments.forEach((p) => F.append(mkEl('p', 'font-mono' + (p.reversed ? ' line-through text-slate-400' : ''), `${p.received_on} · ${p.source}${p.reference ? ' ' + p.reference : ''} · ${kesP(p.amount)}${p.reversed ? ' (reversed)' : ''}`)));
+    }
+    F.append(mkEl('p', 'text-[11px] text-slate-500 pt-2', 'Pay to the school\'s paybill or till and give the admission number as the account. The school will record it, and it will appear here.'));
+  }
+
+  document.addEventListener('elimu:signed-in', () => { initParent(); });
+
+  // ---------------------------------------------------------------- principal: read-only view of everything in the school
+  const pr = { built: false, tab: 'overview', before: null };
+  const dayName = (iso) => (iso ? new Date(iso).toLocaleDateString('en-KE', { day: 'numeric', month: 'short', year: 'numeric' }) : 'never');
+  const chip = (txt, bg, fg) => { const s = mkEl('span', 'px-2.5 py-1 rounded-lg font-bold text-[11px]', txt); s.style.background = bg; s.style.color = fg; return s; };
+  const statCard = (label, big, small) => { const d = mkEl('div', 'p-3.5 rounded-2xl bg-slate-50 border border-slate-200'); d.append(mkEl('p', 'text-[11px] font-bold text-slate-500', label), mkEl('p', 'text-xl font-extrabold text-slate-900 font-mono mt-0.5', big), mkEl('p', 'text-[11px] text-slate-500', small || '')); return d; };
+  const block = (title, ...kids) => { const d = mkEl('div', 'p-4 rounded-xl border border-slate-200 space-y-1 text-xs'); d.append(mkEl('p', 'text-sm font-extrabold text-slate-900', title), ...kids); return d; };
+  const line = (a, b, cls = '') => { const d = mkEl('div', 'flex flex-wrap justify-between gap-2 border-b border-slate-100 py-1 ' + cls); d.append(mkEl('span', 'font-semibold text-slate-700', a), mkEl('span', 'font-mono', b)); return d; };
+
+  function buildPrincipal() {
+    if (pr.built) return;
+    pr.built = true;
+    const container = document.getElementById('mod-records').parentElement;
+    const section = mkEl('section', 'module-panel hidden space-y-6'); section.id = 'mod-principal';
+    const card = mkEl('div', 'bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4');
+    card.append(mkEl('h1', 'text-lg sm:text-xl font-extrabold text-slate-900', 'Principal Overview'),
+      mkEl('p', 'text-xs text-slate-500', 'A read-only window onto everything in your school. Nothing here changes any record. Phone numbers are masked.'));
+    const bar = mkEl('div', 'flex flex-wrap items-center gap-2'); pr.tabs = {};
+    [['overview', 'Overview'], ['staff', 'Staff'], ['activity', 'Activity log'], ['sms', 'SMS to guardians'], ['learners', 'Learners']].forEach(([k, n]) => {
+      const b = mkEl('button', 'px-4 py-2 rounded-xl font-bold text-xs cursor-pointer border', n); b.type = 'button'; b.addEventListener('click', () => showPrincipalTab(k)); pr.tabs[k] = b; bar.append(b);
+    });
+    pr.term = mkEl('select', MFIELD + ' font-bold bg-slate-50 text-xs'); [1, 2, 3].forEach((t) => { const o = mkEl('option', '', `Term ${t}`); o.value = t; pr.term.append(o); }); pr.term.value = '3';
+    pr.term.addEventListener('change', () => { if (pr.tab === 'overview') loadPrincipalOverview(); });
+    bar.append(pr.term);
+    pr.body = mkEl('div', 'space-y-3');
+    card.append(bar, pr.body); section.append(card); container.append(section);
+    const nav = document.querySelector('nav.space-y-1');
+    const btn = mkEl('button', 'nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl transition cursor-pointer'); btn.type = 'button'; btn.dataset.mod = 'principal';
+    btn.append(mkEl('span', '', 'Principal Overview')); btn.addEventListener('click', () => window.switchModule('principal'));
+    nav.prepend(btn);
+  }
+
+  function showPrincipalTab(k) {
+    pr.tab = k; pr.before = null;
+    Object.entries(pr.tabs).forEach(([n, b]) => { b.style.cssText = n === k ? 'background:#065f46;color:#fff;border-color:#065f46' : 'background:#fff;color:#334155;border-color:#cbd5e1'; });
+    pr.term.style.display = k === 'overview' ? '' : 'none';
+    pr.body.replaceChildren(mkEl('p', 'text-xs text-slate-500', 'Loading...'));
+    ({ overview: loadPrincipalOverview, staff: loadPrincipalStaff, activity: loadPrincipalActivity, sms: loadPrincipalSms, learners: loadPrincipalLearners })[k]();
+  }
+
+  async function initPrincipal() {
+    if (api.role !== 'PRINCIPAL' || !api.tenantId) return;
+    buildPrincipal();
+    window.switchModule('principal');
+    showPrincipalTab('overview');
+  }
+
+  async function pget(path) {
+    const r = await api.request(path);
+    if (!r.ok) { pr.body.replaceChildren(mkEl('p', 'text-xs font-semibold text-rose-700', r.status === 403 ? 'This page is for the principal only.' : errorText(r))); return null; }
+    return r.data;
+  }
+
+  async function loadPrincipalOverview() {
+    const d = await pget(`/api/v1/principal/overview/?term=${pr.term.value}&year=${new Date().getFullYear()}`);
+    if (!d) return;
+    const out = [];
+    const sc = d.school, subBg = !sc.active ? ['#fecdd3', '#881337'] : sc.days_left <= 7 ? ['#fde68a', '#78350f'] : ['#a7f3d0', '#064e3b'];
+    const head = mkEl('div', 'flex flex-wrap items-center gap-2'); head.append(mkEl('span', 'text-sm font-extrabold text-slate-900', sc.name),
+      chip(sc.active ? `Subscription active until ${dayName(sc.paid_until)} (${sc.days_left} days left)` : 'Subscription ended', subBg[0], subBg[1]));
+    out.push(head);
+
+    const submitted = d.roll_call.classes.filter((c) => c.submitted).length;
+    const staffN = Object.entries(d.people.staff).reduce((a, [, n]) => a + n, 0);
+    const cards = mkEl('div', 'grid grid-cols-2 lg:grid-cols-3 gap-3');
+    cards.append(statCard('Learners', String(d.people.learners), `${d.people.parents_linked} with a parent login`),
+      statCard('Staff', String(staffN), Object.entries(d.people.staff).filter(([r]) => !['PARENT', 'LEARNER'].includes(r)).map(([r, n]) => `${n} ${r.toLowerCase()}`).join(' · ')),
+      statCard('Roll-call today', `${submitted}/${d.roll_call.classes.length}`, 'classes done'),
+      statCard(`Fees, Term ${d.term}`, d.fees.collected_pct === null ? '-' : `${d.fees.collected_pct}%`, `${kesP(d.fees.collected)} of ${kesP(d.fees.charged)}`),
+      statCard('Marks entered', String(d.marks.marks), `${d.marks.assessments} assessments in Term ${d.term}`),
+      statCard('Admissions', String(Object.values(d.admissions).reduce((a, n) => a + n, 0)), Object.entries(d.admissions).map(([s, n]) => `${n} ${s.toLowerCase().replace(/_/g, ' ')}`).join(' · ')));
+    out.push(cards);
+
+    // things that need attention
+    const todo = [];
+    d.roll_call.missing.forEach((c) => todo.push(`Roll-call not taken today: ${c}`));
+    d.marks.without_marks.forEach((a) => todo.push(`No marks yet: ${a.name} (${a.subject}, ${a.grade})`));
+    d.marks.weights_not_100.forEach((w) => todo.push(`Weights add up to ${w.total}%, not 100%: ${w.subject}, ${w.grade}`));
+    if (d.sms.failed_week) todo.push(`${d.sms.failed_week} guardian SMS failed in the last 7 days`);
+    if (d.people.learners_without_parent) todo.push(`${d.people.learners_without_parent} learners have no parent login linked`);
+    if (!sc.active || sc.days_left <= 7) todo.push(sc.active ? `Subscription ends in ${sc.days_left} days` : 'Subscription has ended');
+    const attention = block('Needs attention', ...(todo.length ? todo.map((t) => mkEl('p', 'text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-1.5', t)) : [mkEl('p', 'text-emerald-700 font-bold', 'Nothing needs attention right now.')]));
+    out.push(attention);
+
+    const rc = block(`Roll-call today (${d.today})`);
+    d.roll_call.classes.forEach((c) => rc.append(line(`${c.grade} ${c.stream} · ${c.class_teacher}`, c.submitted ? `${c.present} present · ${c.absent} absent · ${c.late} late · ${c.excused} excused` : 'not taken yet', c.submitted ? '' : 'text-rose-700')));
+    if (!d.roll_call.classes.length) rc.append(mkEl('p', 'text-slate-500', 'No learners enrolled yet.'));
+    out.push(rc);
+
+    const fe = block(`Fees, Term ${d.term} ${d.year}`, line('Charged', kesP(d.fees.charged)), line('Collected', kesP(d.fees.collected)), line('Outstanding', kesP(d.fees.outstanding), 'font-bold'));
+    if (d.fees.top_balances.length) { fe.append(mkEl('p', 'font-bold text-slate-700 pt-2', 'Largest balances')); d.fees.top_balances.forEach((b) => fe.append(line(`${b.name} · ${b.grade}`, kesP(b.balance)))); }
+    out.push(fe);
+
+    const lv = block('Learners by grade'); d.people.by_grade.forEach((g) => lv.append(line(g.grade, String(g.n)))); out.push(lv);
+    const sub = block('Subscription payments', line('Monthly fee', kesP(sc.monthly_fee)));
+    sc.payments.forEach((p) => sub.append(line(`${p.receipt} · paid until ${p.until}`, kesP(p.amount)))); out.push(sub);
+    pr.body.replaceChildren(...out);
+  }
+
+  async function loadPrincipalStaff() {
+    const d = await pget('/api/v1/principal/staff/'); if (!d) return;
+    const rows = d.results.map((s) => {
+      const b = block(`${s.name || s.username} · ${s.role_name}${s.active ? '' : ' (inactive)'}`, line('Username', s.username), line('Last sign-in', dayName(s.last_login)));
+      if (s.class_teacher_of.length) b.append(line('Class teacher of', s.class_teacher_of.join(', ')));
+      if (s.teaches.length) b.append(line('Teaches', s.teaches.join('; ')));
+      return b;
+    });
+    pr.body.replaceChildren(...(rows.length ? rows : [mkEl('p', 'text-xs text-slate-500', 'No staff yet.')]));
+  }
+
+  async function loadPrincipalActivity(more) {
+    const cat = pr.cat ? pr.cat.value : 'ALL';
+    const d = await pget(`/api/v1/principal/activity/?category=${cat}&limit=50` + (more && pr.before ? `&before=${pr.before}` : '')); if (!d) return;
+    if (!more) {
+      pr.cat = mkEl('select', MFIELD + ' font-bold bg-slate-50 text-xs');
+      [['ALL', 'Everything'], ['ATTENDANCE', 'Roll-call'], ['MARKS', 'Marks and competencies'], ['FEES', 'Fees and subscription'], ['ADMISSIONS', 'Admissions'], ['LIBRARY', 'Library and M-Pesa'], ['SECURITY', 'Sign-ins and security']]
+        .forEach(([v, n]) => { const o = mkEl('option', '', n); o.value = v; pr.cat.append(o); });
+      pr.cat.value = cat; pr.cat.addEventListener('change', () => { pr.before = null; loadPrincipalActivity(false); });
+      pr.list = mkEl('div', 'space-y-1'); pr.moreBtn = mkEl('button', 'px-4 py-2 rounded-xl border border-slate-300 font-bold text-xs cursor-pointer', 'Load older'); pr.moreBtn.type = 'button';
+      pr.moreBtn.addEventListener('click', () => loadPrincipalActivity(true));
+      pr.body.replaceChildren(pr.cat, pr.list, pr.moreBtn);
+    }
+    const items = d.results.map((r) => {
+      const detail = Object.entries(r.details || {}).map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · ');
+      const row = mkEl('div', 'px-3 py-1.5 rounded-lg border border-slate-200 text-xs');
+      row.append(mkEl('p', 'font-bold text-slate-800', `${new Date(r.at).toLocaleString('en-KE')} · ${r.who} · ${r.action}`), mkEl('p', 'text-slate-500', `${r.object}${detail ? ' · ' + detail : ''}`));
+      return row;
+    });
+    if (more) pr.list.append(...items); else pr.list.replaceChildren(...(items.length ? items : [mkEl('p', 'text-xs text-slate-500', 'No activity in this category yet.')]));
+    pr.before = d.next_before; pr.moreBtn.style.display = d.next_before ? '' : 'none';
+  }
+
+  async function loadPrincipalSms() {
+    const d = await pget('/api/v1/principal/sms/'); if (!d) return;
+    const rows = d.results.map((s) => { const b = block(`${s.date} · ${s.learner} · ${s.status_name}`, mkEl('p', 'text-slate-600', s.message)); if (s.error) b.append(mkEl('p', 'text-rose-700 font-semibold', s.error)); return b; });
+    pr.body.replaceChildren(...(rows.length ? rows : [mkEl('p', 'text-xs text-slate-500', 'No SMS have been queued yet.')]));
+  }
+
+  async function loadPrincipalLearners() {
+    const d = await pget('/api/v1/principal/learners/'); if (!d) return;
+    const search = mkInput('search', MFIELD, { placeholder: 'Search name or admission number' }); search.style.width = '260px';
+    const list = mkEl('div', 'space-y-1');
+    const draw = (rows) => list.replaceChildren(...rows.map((l) => line(`${l.full_name} · ${l.admission_number} · ${l.grade} ${l.stream}`, `${l.guardian} ${l.guardian_phone}${l.parent_login ? ' · parent login' : ''}`)));
+    draw(d.results);
+    let t = null;
+    search.addEventListener('input', () => { clearTimeout(t); t = setTimeout(async () => { const r = await api.request('/api/v1/principal/learners/?q=' + encodeURIComponent(search.value.trim())); if (r.ok) draw(r.data.results); }, 300); });
+    pr.body.replaceChildren(search, list, mkEl('p', 'text-[11px] text-slate-500', `Showing up to 200 learners. Use search to find others.`));
+  }
+
+  document.addEventListener('elimu:signed-in', () => { initPrincipal(); });
+
+  // ---------------------------------------------------------------- e-Admin: school fees for the bursar and principal
+  const GRADES = ['PP1', 'PP2', 'Grade 1', 'Grade 2', 'Grade 3', 'Grade 4', 'Grade 5', 'Grade 6', 'Grade 7', 'Grade 8', 'Grade 9', 'Grade 10', 'Grade 11', 'Grade 12'];
+  const fe = { mounted: false, rows: [], open: null };
+  const kes = (n) => 'KES ' + Number(n || 0).toLocaleString('en-KE', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  const feeParams = () => `term=${fe.term.value}&year=${fe.year}`;
+
+  function mountFees() {
+    if (fe.mounted) return;
+    const host = document.getElementById('mod-admin');
+    if (!host) return;
+    fe.mounted = true;
+    fe.year = new Date().getFullYear();
+    const box = mkEl('div', 'bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4');
+    box.append(mkEl('h1', 'text-lg sm:text-xl font-extrabold text-slate-900', 'School Fees'),
+      mkEl('p', 'text-xs text-slate-500', 'Set the fee items for a grade, then record each payment with its M-Pesa code, bank slip or bursary/CDF number. Balances update at once. A wrong payment is reversed, never edited.'));
+    const bar = mkEl('div', 'flex flex-wrap items-center gap-2 text-xs');
+    fe.grade = mkEl('select', MFIELD + ' font-bold bg-slate-50'); GRADES.forEach((g) => { const o = mkEl('option', '', g); o.value = g; fe.grade.append(o); });
+    fe.stream = mkEl('select', MFIELD + ' font-bold bg-slate-50'); const all = mkEl('option', '', 'All streams'); all.value = 'ALL'; fe.stream.append(all);
+    fe.term = mkEl('select', MFIELD + ' font-bold bg-slate-50'); [1, 2, 3].forEach((t) => { const o = mkEl('option', '', `Term ${t}`); o.value = t; fe.term.append(o); });
+    fe.term.value = '3';
+    bar.append(fe.grade, fe.stream, fe.term);
+    fe.msg = mkEl('p', 'text-xs font-semibold text-slate-600', '');
+
+    // fee structure for the chosen grade and term
+    const struct = mkEl('div', 'p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2 text-xs');
+    struct.append(mkEl('p', 'font-extrabold text-slate-800', 'Fee items for this grade and term'));
+    fe.items = mkEl('div', 'space-y-1');
+    const add = mkEl('div', 'flex flex-wrap items-end gap-2');
+    fe.iName = mkInput('text', MFIELD, { placeholder: 'e.g. Tuition, Lunch', maxLength: 60 });
+    fe.iAmount = mkInput('number', MFIELD, { min: 0, step: '0.01', placeholder: 'Amount KES' }); fe.iAmount.style.width = '120px';
+    fe.iOpt = mkInput('checkbox', ''); const optLab = mkEl('label', 'flex items-center gap-1 font-bold text-slate-700', ' Optional'); optLab.prepend(fe.iOpt);
+    const addBtn = mkEl('button', 'px-4 py-2 rounded-xl bg-emerald-800 text-white font-bold cursor-pointer', 'Save item'); addBtn.type = 'button';
+    add.append(fe.iName, fe.iAmount, optLab, addBtn);
+    struct.append(fe.items, add);
+
+    fe.summary = mkEl('div', 'flex flex-wrap gap-2 text-xs font-bold');
+    fe.table = mkEl('div', 'overflow-x-auto border border-slate-200 rounded-xl');
+    fe.detail = mkEl('div', 'space-y-3');
+    box.append(bar, fe.msg, struct, fe.summary, fe.table, fe.detail);
+    host.prepend(box);
+    // the old demo matrix below shows invented numbers, so hide it once real fees are live
+    const demo = document.getElementById('grade-fee-matrix-tbody');
+    if (demo && demo.closest('.bg-white')) demo.closest('.bg-white').style.display = 'none';
+
+    fe.grade.addEventListener('change', () => { fe.open = null; fe.detail.replaceChildren(); loadFees(); });
+    fe.stream.addEventListener('change', loadLedger);
+    fe.term.addEventListener('change', () => { fe.open = null; fe.detail.replaceChildren(); loadFees(); });
+    addBtn.addEventListener('click', saveFeeItem);
+  }
+
+  async function initFees() {
+    if (!api.tenantId) return;
+    if (!['BURSAR', 'PRINCIPAL'].includes(api.role)) return;
+    mountFees();
+    if (fe.mounted) await loadFees();
+  }
+
+  async function loadFees() {
+    fe.msg.textContent = 'Loading...';
+    await Promise.all([loadItems(), loadLedger()]);
+  }
+
+  async function loadItems() {
+    const r = await api.request(`/api/v1/fees/items/?grade=${encodeURIComponent(fe.grade.value)}&${feeParams()}`);
+    if (!r.ok) { fe.msg.textContent = r.status === 403 ? 'Fees are for the school bursar and the principal.' : errorText(r); return; }
+    const rows = r.data.results.map((i) => {
+      const line = mkEl('div', 'flex items-center justify-between gap-2 bg-white rounded-lg border border-slate-200 px-3 py-1.5');
+      line.append(mkEl('span', 'font-bold text-slate-800', i.name + (i.optional ? ' (optional)' : '')), mkEl('span', 'font-mono font-bold text-slate-900', kes(i.amount)));
+      line.style.cursor = 'pointer'; line.title = 'Click to edit';
+      line.addEventListener('click', () => { fe.iName.value = i.name; fe.iAmount.value = i.amount; fe.iOpt.checked = i.optional; });
+      return line;
+    });
+    fe.items.replaceChildren(...(rows.length ? rows : [mkEl('p', 'text-slate-500', 'No fee items yet for this grade and term. Add one below.')]),
+      mkEl('p', 'font-extrabold text-slate-800 pt-1', `Compulsory total per learner: ${kes(r.data.total_compulsory)}`));
+  }
+
+  async function saveFeeItem() {
+    const name = fe.iName.value.trim();
+    if (!name) { showToast('Name the fee item first.', 'danger'); return; }
+    const r = await api.request('/api/v1/fees/items/', { json: { grade: fe.grade.value, term: Number(fe.term.value), year: fe.year, name, amount: fe.iAmount.value, optional: fe.iOpt.checked } });
+    if (!r.ok) { showToast('Not saved: ' + errorText(r), 'danger'); return; }
+    showToast(r.status === 201 ? 'Fee item added.' : 'Fee item updated.', 'success');
+    fe.iName.value = ''; fe.iAmount.value = ''; fe.iOpt.checked = false;
+    await loadFees();
+  }
+
+  async function loadLedger() {
+    const r = await api.request(`/api/v1/fees/ledger/?grade=${encodeURIComponent(fe.grade.value)}&stream=${encodeURIComponent(fe.stream.value)}&${feeParams()}`);
+    if (!r.ok) { fe.msg.textContent = errorText(r); return; }
+    fe.msg.textContent = r.data.rows.length ? '' : 'No learners in this grade yet.';
+    fe.rows = r.data.rows;
+    const streams = [...new Set(r.data.rows.map((x) => x.stream))];
+    if (fe.stream.value === 'ALL' && streams.length) {
+      fe.stream.replaceChildren(...[['ALL', 'All streams'], ...streams.map((s) => [s, s])].map(([v, n]) => { const o = mkEl('option', '', n); o.value = v; return o; }));
+    }
+    const t = r.data.totals;
+    fe.summary.replaceChildren(
+      ...[[`Charged ${kes(t.charged)}`, '#e2e8f0', '#0f172a'], [`Paid ${kes(t.paid)}`, '#a7f3d0', '#064e3b'], [`Bursary/CDF ${kes(t.sponsored)}`, '#bae6fd', '#0c4a6e'],
+        [`Balance ${kes(t.balance)}`, t.balance > 0 ? '#fecdd3' : '#a7f3d0', t.balance > 0 ? '#881337' : '#064e3b'],
+        [r.data.collected_pct === null ? 'Collected: no fees set' : `Collected ${r.data.collected_pct}%`, '#fde68a', '#78350f']]
+        .map(([txt, bg, fg]) => { const s = mkEl('span', 'px-3 py-1 rounded-lg', txt); s.style.background = bg; s.style.color = fg; return s; }));
+    drawLedger();
+  }
+
+  function drawLedger() {
+    const table = mkEl('table', 'w-full text-left border-collapse text-xs');
+    const head = mkEl('tr', 'bg-slate-50 text-[11px] font-bold uppercase text-slate-500 border-b border-slate-200');
+    ['Adm no', 'Learner', 'Stream', 'Charged', 'Paid', 'Bursary/CDF', 'Balance', ''].forEach((h) => head.append(mkEl('th', 'py-2 px-3', h)));
+    const thead = mkEl('thead'); thead.append(head);
+    const tbody = mkEl('tbody', 'divide-y divide-slate-100');
+    fe.rows.forEach((x) => {
+      const tr = mkEl('tr');
+      [x.admission_number, x.full_name, x.stream, kes(x.charged), kes(x.paid), kes(x.sponsored)].forEach((v, i) => tr.append(mkEl('td', 'py-2 px-3' + (i > 2 ? ' font-mono' : ''), v)));
+      tr.append(mkEl('td', 'py-2 px-3 font-mono font-extrabold ' + (x.balance > 0 ? 'text-rose-700' : 'text-emerald-700'), kes(x.balance)));
+      const td = mkEl('td', 'py-2 px-3'); const b = mkEl('button', 'px-3 py-1 rounded-lg bg-emerald-800 text-white font-bold cursor-pointer', 'Open'); b.type = 'button';
+      b.addEventListener('click', () => openStatement(x.learner_id)); td.append(b); tr.append(td); tbody.append(tr);
+    });
+    table.append(thead, tbody); fe.table.replaceChildren(table);
+  }
+
+  async function openStatement(learnerId) {
+    fe.open = learnerId;
+    const r = await api.request(`/api/v1/fees/statement/?learner_id=${encodeURIComponent(learnerId)}&${feeParams()}`);
+    if (!r.ok) { showToast('Could not open: ' + errorText(r), 'danger'); return; }
+    const d = r.data, box = mkEl('div', 'p-4 rounded-xl border border-emerald-200 bg-emerald-50/40 space-y-3 text-xs');
+    box.append(mkEl('p', 'text-sm font-extrabold text-slate-900', `${d.learner.full_name} · ${d.learner.admission_number} · Term ${d.term} ${d.year}`),
+      mkEl('p', 'font-bold text-slate-700', `Charged ${kes(d.charged)} · Paid ${kes(d.paid)} · Balance ${kes(d.balance)}`));
+
+    const optional = d.items.filter((i) => i.optional);
+    if (optional.length) {
+      const o = mkEl('div', 'flex flex-wrap items-center gap-3'); o.append(mkEl('span', 'font-bold text-slate-700', 'Optional items taken:'));
+      const boxes = optional.map((i) => { const c = mkInput('checkbox', ''); c.checked = i.charged; const l = mkEl('label', 'flex items-center gap-1', ` ${i.name} (${kes(i.amount)})`); l.prepend(c); o.append(l); return [i, c]; });
+      const sv = mkEl('button', 'px-3 py-1 rounded-lg border border-slate-300 font-bold cursor-pointer', 'Save choices'); sv.type = 'button';
+      sv.addEventListener('click', async () => {
+        const rr = await api.request('/api/v1/fees/optin/', { json: { learner_id: learnerId, term: Number(fe.term.value), year: fe.year, fee_item_ids: boxes.filter(([, c]) => c.checked).map(([i]) => i.id) } });
+        if (rr.ok) { showToast('Optional items saved.', 'success'); await loadLedger(); await openStatement(learnerId); } else showToast('Not saved: ' + errorText(rr), 'danger');
+      });
+      o.append(sv); box.append(o);
+    }
+
+    // record a payment
+    const pay = mkEl('div', 'flex flex-wrap items-end gap-2 p-3 rounded-xl bg-white border border-slate-200');
+    const lab = (t, input) => { const w = mkEl('label', 'flex flex-col gap-1 font-bold text-slate-700', t); w.append(input); return w; };
+    const amt = mkInput('number', MFIELD, { min: 0, step: '0.01' }); amt.style.width = '110px';
+    const src = mkEl('select', MFIELD); [['MPESA', 'M-Pesa'], ['BANK', 'Bank'], ['CASH', 'Cash'], ['BURSARY', 'Bursary'], ['CDF', 'CDF']].forEach(([v, n]) => { const o = mkEl('option', '', n); o.value = v; src.append(o); });
+    const ref = mkInput('text', MFIELD, { maxLength: 40, placeholder: 'M-Pesa code / slip no' }); ref.style.width = '170px';
+    const day = mkInput('date', MFIELD); day.value = new Date().toISOString().slice(0, 10);
+    const go = mkEl('button', 'px-4 py-2 rounded-xl bg-emerald-800 text-white font-bold cursor-pointer', 'Record payment'); go.type = 'button';
+    pay.append(lab('Amount (KES)', amt), lab('Source', src), lab('Reference', ref), lab('Date received', day), go);
+    go.addEventListener('click', async () => {
+      go.disabled = true;
+      const rr = await api.request('/api/v1/fees/payments/', { json: { learner_id: learnerId, term: Number(fe.term.value), year: fe.year, amount: amt.value, source: src.value, reference: ref.value, received_on: day.value } });
+      go.disabled = false;
+      if (rr.ok) { showToast(`Payment recorded. Balance now ${kes(rr.data.balance)}.`, 'success'); await loadLedger(); await openStatement(learnerId); }
+      else showToast('Not recorded: ' + errorText(rr), 'danger');
+    });
+    box.append(pay);
+
+    // history, with reversal
+    const hist = mkEl('div', 'space-y-1'); hist.append(mkEl('p', 'font-extrabold text-slate-800', 'Payments'));
+    if (!d.payments.length) hist.append(mkEl('p', 'text-slate-500', 'No payments yet.'));
+    d.payments.forEach((p) => {
+      const line = mkEl('div', 'flex flex-wrap items-center justify-between gap-2 bg-white rounded-lg border border-slate-200 px-3 py-1.5');
+      const label = `${p.received_on} · ${p.source}${p.reference ? ' ' + p.reference : ''} · ${kes(p.amount)}` + (p.is_reversal ? ` · REVERSAL: ${p.reason}` : '') + (p.reversed ? ' · reversed' : '');
+      const t = mkEl('span', 'font-semibold ' + (p.reversed || p.is_reversal ? 'text-slate-400 line-through' : 'text-slate-800'), label);
+      line.append(t);
+      if (!p.reversed && !p.is_reversal) {
+        const rv = mkEl('button', 'px-2 py-1 rounded-lg border border-rose-300 text-rose-700 font-bold cursor-pointer', 'Reverse'); rv.type = 'button';
+        rv.addEventListener('click', async () => {
+          const reason = window.prompt('Why is this payment being reversed? (at least 5 characters)');
+          if (!reason) return;
+          const rr = await api.request(`/api/v1/fees/payments/${p.id}/reverse/`, { json: { reason } });
+          if (rr.ok) { showToast('Payment reversed.', 'success'); await loadLedger(); await openStatement(learnerId); } else showToast('Not reversed: ' + errorText(rr), 'danger');
+        });
+        line.append(rv);
+      }
+      hist.append(line);
+    });
+    box.append(hist);
+    fe.detail.replaceChildren(box);
+  }
+
+  document.addEventListener('elimu:signed-in', () => { initFees(); });
+
+  // ---------------------------------------------------------------- e-Analytics: real numbers instead of demo data
+  const PALETTE = ['#065f46', '#d97706', '#0ea5e9', '#7c3aed', '#be123c', '#475569'];
+  const HEAT = { EE: 'bg-emerald-600 text-white', ME: 'bg-emerald-200 text-emerald-950', AE: 'bg-amber-200 text-amber-950', BE: 'bg-rose-200 text-rose-950' };
+  const band4 = (p) => (p >= 75 ? 'EE' : p >= 41 ? 'ME' : p >= 21 ? 'AE' : 'BE');
+  let anaBanner = null;
+
+  function anaNote(canvasId, text) {   // show a plain message instead of an empty chart
+    const canvas = document.getElementById(canvasId);
+    if (!canvas) return;
+    let note = canvas.parentElement.querySelector('[data-note]');
+    if (!note) { note = document.createElement('p'); note.dataset.note = '1'; note.className = 'text-xs text-slate-500 text-center py-16'; canvas.parentElement.append(note); }
+    note.textContent = text || '';
+    note.style.display = text ? 'block' : 'none';
+    canvas.style.display = text ? 'none' : 'block';
+  }
+
+  function anaChart(key, canvasId, config, emptyText) {
+    if (chartInstances[key]) chartInstances[key].destroy();
+    delete chartInstances[key];
+    anaNote(canvasId, emptyText);
+    if (!emptyText) chartInstances[key] = new Chart(document.getElementById(canvasId), config);
+  }
+
+  const baseOpts = (extra = {}) => ({ responsive: true, maintainAspectRatio: false, ...extra });
+
+  window.updateAnalyticsCharts = async function () {
+    if (!api.tenantId) return;
+    const scope = document.getElementById('ana-scope-select').value;
+    const grade = document.getElementById('ana-grade-select').value;
+    const stream = document.getElementById('ana-stream-select').value;
+    const termSel = document.getElementById('global-term-select');
+    const term = Number((termSel.value.match(/\d/) || ['3'])[0]);
+    const year = Number(((termSel.selectedOptions[0] || {}).textContent || '').match(/\((\d{4})\)/)?.[1] || new Date().getFullYear());
+    const panel = document.getElementById('mod-analytics');
+    if (!anaBanner) { anaBanner = document.createElement('p'); anaBanner.className = 'text-xs font-semibold text-slate-600 px-1'; panel.prepend(anaBanner); }
+
+    const r = await api.request(`/api/v1/analytics/overview/?scope=${scope}&grade=${encodeURIComponent(grade)}&stream=${encodeURIComponent(stream)}&term=${term}&year=${year}`);
+    if (!r.ok) { anaBanner.textContent = r.status === 403 ? 'Analytics is for teachers, heads of department and the principal.' : 'Could not load analytics: ' + errorText(r); return; }
+    const d = r.data;
+    const label = scope === 'SCHOOL' ? 'Whole school' : grade;
+    anaBanner.textContent = `Real data from your school: ${d.kpi.marks} mark${d.kpi.marks === 1 ? '' : 's'} · ${label} · Term ${d.term} ${d.year}` + (d.role === 'TEACHER' ? ' · your subjects and classes only' : '');
+
+    // headline numbers
+    const kp = document.querySelectorAll('#mod-analytics .grid.grid-cols-2 .font-mono');
+    document.getElementById('kpi-mean-score').textContent = d.kpi.mean === null ? 'No marks yet' : `${d.kpi.mean}% (${d.kpi.level})`;
+    document.getElementById('kpi-grade-label').textContent = `${label} • Term ${d.term}`;
+    const setKpi = (el, big, small) => { if (!el) return; el.textContent = big; if (el.nextElementSibling) el.nextElementSibling.textContent = small; };
+    setKpi(kp[1], d.kpi.attendance === null ? 'No data yet' : `${d.kpi.attendance}%`, 'Last 30 days, from roll-call');
+    setKpi(kp[2], d.fees ? `${d.fees.collected_pct}%` : 'Not recorded', d.fees ? `${kes(d.fees.charged)} charged this term` : (d.role === 'PRINCIPAL' ? 'Set fee items under e-Admin' : 'Principal only'));
+    setKpi(kp[3], d.store ? String(d.store.unlocks) : '-', d.store ? `KES ${d.store.kes.toLocaleString()} unlocked by your school` : 'Principal and HOD only');
+
+    // 1. subject means per stream
+    const s = d.streams;
+    anaChart('streamBar', 'chart-stream-bar', { type: 'bar', data: { labels: s.subjects, datasets: s.series.map((x, i) => ({ label: `${label} ${x.stream}`, data: x.values, backgroundColor: PALETTE[i % PALETTE.length], borderRadius: 6 })) },
+      options: baseOpts({ plugins: { legend: { position: 'bottom' } }, scales: { y: { min: 0, max: 100 } } }) }, s.subjects.length ? '' : 'No marks entered for this selection yet.');
+    // 2. progression
+    anaChart('termLine', 'chart-term-line', { type: 'line', data: { labels: d.progression.labels, datasets: [{ label: `${label} progression (%)`, data: d.progression.values, borderColor: '#059669', backgroundColor: 'rgba(5,150,105,0.12)', fill: true, tension: 0.3 }] },
+      options: baseOpts({ plugins: { legend: { position: 'bottom' } }, scales: { y: { min: 0, max: 100 } } }) }, d.progression.labels.length ? '' : 'No assessments with marks yet.');
+    // 3. competencies (not recorded yet)
+    const cm = d.competencies;
+    anaChart('cbcRadar', 'chart-cbc-radar', cm ? { type: 'radar', data: { labels: cm.labels, datasets: [{ label: `${label} average rating (1 = BE, 4 = EE)`, data: cm.values, borderColor: '#047857', backgroundColor: 'rgba(4,120,87,0.2)' }] },
+      options: baseOpts({ scales: { r: { min: 0, max: 4, ticks: { stepSize: 1 } } } }) } : {}, cm ? '' : 'No competency ratings for this term yet. Class teachers add them under e-Records, Competencies.');
+    // 4. assessment types
+    anaChart('catTraj', 'chart-cat-trajectory', { type: 'bar', data: { labels: d.kinds.labels, datasets: [{ label: 'Mean attainment %', data: d.kinds.values, backgroundColor: PALETTE, borderRadius: 8 }] },
+      options: baseOpts({ plugins: { legend: { display: false } }, scales: { y: { min: 0, max: 100 } } }) }, d.kinds.labels.length ? '' : 'No assessments in this term yet.');
+    // 5. attendance vs score
+    anaChart('attScatter', 'chart-attendance-scatter', { type: 'scatter', data: { datasets: [{ label: 'Learners (attendance % vs mean score %)', data: d.scatter, backgroundColor: '#059669' }] },
+      options: baseOpts({ scales: { x: { min: 0, max: 100, title: { display: true, text: 'Attendance %' } }, y: { min: 0, max: 100, title: { display: true, text: 'Mean score %' } } } }) }, d.scatter.length ? '' : 'Needs both roll-call and marks for the same learners.');
+    // 6. fees (not recorded yet)
+    const fs = d.fees;
+    anaChart('feeDoughnut', 'chart-fee-doughnut', fs ? { type: 'doughnut', data: { labels: fs.labels, datasets: [{ data: fs.values, backgroundColor: ['#059669', '#0ea5e9', '#7c3aed', '#fda4af'] }] },
+      options: baseOpts({ plugins: { legend: { position: 'bottom' } } }) } : {}, fs ? '' : (d.role === 'PRINCIPAL' ? 'No fee items set for this selection yet. The bursar adds them under e-Admin.' : 'Fee collection is visible to the principal only.'));
+    // 7. library unlocks
+    anaChart('storeBar', 'chart-store-bar', { type: 'bar', data: { labels: d.store ? d.store.labels : [], datasets: [{ label: 'KES unlocked (Till 323253)', data: d.store ? d.store.values : [], backgroundColor: PALETTE, borderRadius: 6 }] },
+      options: baseOpts({ plugins: { legend: { display: false } } }) }, d.store ? (d.store.unlocks ? '' : 'No library purchases by your school yet.') : 'Visible to the principal and heads of department.');
+
+    drawHeatmap(d.heatmap, grade);
+  };
+
+  function drawHeatmap(h, selected) {
+    const box = document.getElementById('cbc-heatmap-container');
+    if (!box) return;
+    if (!h.grades.length) { box.replaceChildren(Object.assign(document.createElement('p'), { className: 'text-xs text-slate-500 py-6', textContent: 'No marks entered for this term yet.' })); return; }
+    const table = document.createElement('table'); table.className = 'w-full text-xs border-collapse';
+    const th = (t, cls = '') => { const c = document.createElement('th'); c.className = 'p-2 text-center border border-slate-200 bg-slate-50 text-slate-600 font-bold ' + cls; c.textContent = t; return c; };
+    const head = document.createElement('tr'); head.append(th('Grade', 'text-left'), ...h.subjects.map((x) => th(x)));
+    const thead = document.createElement('thead'); thead.append(head);
+    const tbody = document.createElement('tbody');
+    h.grades.forEach((g) => {
+      const tr = document.createElement('tr'); if (g.grade === selected) tr.className = 'ring-2 ring-amber-500';
+      const first = document.createElement('td'); first.className = 'p-2 font-extrabold border border-slate-200 bg-slate-50 text-slate-900'; first.textContent = g.grade; tr.append(first);
+      h.subjects.forEach((sub) => {
+        const v = g.values[sub]; const td = document.createElement('td');
+        td.className = 'p-2 text-center font-mono font-bold border border-slate-200 ' + (v === null || v === undefined ? 'text-slate-300' : HEAT[band4(v)]);
+        td.textContent = v === null || v === undefined ? '-' : `${v}% (${band4(v)})`; tr.append(td);
+      });
+      tbody.append(tr);
+    });
+    table.append(thead, tbody); box.replaceChildren(table);
+  }
+
+  window.renderCbcHeatmap = function () {};   // the demo heatmap is replaced by drawHeatmap above
+  document.addEventListener('elimu:signed-in', () => { if (state.activeModule === 'analytics') window.updateAnalyticsCharts(); });
 
   window.ElimuAPI = api;
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();

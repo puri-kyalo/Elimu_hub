@@ -11,7 +11,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from .audit import log_event
 from .malware import MalwareFound, ScanUnavailable, scan_upload
 from .models import (
-    AdmissionApplication, AttendanceRecord, AuditLog, ClassAssignment, LearnerProfile, PaymentIntent, SmsOutbox, Resource, ResourceEntitlement,
+    AdmissionApplication, Assessment, AttendanceRecord, AuditLog, ClassAssignment, CompetencyRating, FeeItem, FeeOptIn, FeePayment, Mark, ParentLink, Subject, SubjectAssignment, LearnerProfile, PaymentIntent, SmsOutbox, Resource, ResourceEntitlement,
     SchoolTenant, SubscriptionPayment, TenantMembership,
 )
 from .securepaths import resolve_under
@@ -66,6 +66,7 @@ class AdmissionApplicationAdmin(ReadOnlyAdmin):
 class LearnerProfileAdmin(ReadOnlyAdmin):
     list_display = ("admission_number", "full_name", "grade", "stream", "tenant")
     list_filter = ("grade", "tenant")
+    search_fields = ("full_name", "admission_number")
     exclude = ("nemis_upi", "guardian_phone", "date_of_birth")
 
 
@@ -233,3 +234,67 @@ class SmsOutboxAdmin(ReadOnlyAdmin):
     list_display = ("created_at", "date", "learner", "status", "attempts", "message")
     list_filter = ("status", "date", "tenant")
     exclude = ("msisdn",)
+
+
+# ---------------------------------------------------------------- e-Records: subjects, assessments, marks
+@admin.register(Subject)
+class SubjectAdmin(admin.ModelAdmin):
+    list_display = ("name", "tenant")
+    list_filter = ("tenant",)
+    search_fields = ("name",)
+
+
+@admin.register(SubjectAssignment)
+class SubjectAssignmentAdmin(admin.ModelAdmin):
+    list_display = ("user", "subject", "grade", "stream", "tenant")
+    list_filter = ("tenant", "grade", "subject")
+
+
+@admin.register(Assessment)
+class AssessmentAdmin(ReadOnlyAdmin):
+    list_display = ("name", "subject", "grade", "term", "year", "kind", "weight", "out_of", "tenant")
+    list_filter = ("tenant", "grade", "term", "year")
+
+
+@admin.register(Mark)
+class MarkAdmin(ReadOnlyAdmin):
+    list_display = ("assessment", "learner", "score", "entered_by", "updated_by", "updated_at")
+    list_filter = ("tenant", "assessment__grade")
+
+
+@admin.register(CompetencyRating)
+class CompetencyRatingAdmin(ReadOnlyAdmin):
+    list_display = ("learner", "competency", "level", "term", "year", "rated_by", "tenant")
+    list_filter = ("term", "year", "competency", "level", "tenant")
+
+
+@admin.register(FeeItem)
+class FeeItemAdmin(ReadOnlyAdmin):
+    list_display = ("name", "grade", "term", "year", "amount_kes", "optional", "tenant")
+    list_filter = ("tenant", "grade", "term", "year", "optional")
+
+
+@admin.register(FeeOptIn)
+class FeeOptInAdmin(ReadOnlyAdmin):
+    list_display = ("learner", "item", "tenant")
+
+
+@admin.register(FeePayment)
+class FeePaymentAdmin(ReadOnlyAdmin):
+    list_display = ("created_at", "learner", "amount_kes", "source", "reference", "term", "year", "reversal_of", "recorded_by", "tenant")
+    list_filter = ("tenant", "source", "year", "term")
+    search_fields = ("reference",)
+
+
+@admin.register(ParentLink)
+class ParentLinkAdmin(admin.ModelAdmin):
+    """Link a parent's login to their child. The parent needs an active Parent membership in the same school first."""
+    list_display = ("user", "learner", "relationship", "tenant")
+    list_filter = ("tenant",)
+    search_fields = ("user__username", "learner__full_name", "learner__admission_number")
+    autocomplete_fields = ("learner",)
+
+    def save_model(self, request, obj, form, change):
+        obj.save()
+        log_event(action="PARENT_LINKED", object_type="LearnerProfile", object_id=obj.learner.admission_number, request=request,
+                  tenant_id=obj.tenant_id, metadata={"parent": obj.user.username})

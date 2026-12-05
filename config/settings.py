@@ -121,7 +121,7 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "admissions": "120/min", "protected_files": "30/min", "checkout": "10/min",
         "mpesa_callback": "120/min", "downloads": "30/min", "login": "10/min",
-        "catalog": "60/min", "payment_status": "120/min", "attendance": "120/min",
+        "catalog": "60/min", "payment_status": "120/min", "attendance": "120/min", "analytics": "60/min"
     },
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 25,
