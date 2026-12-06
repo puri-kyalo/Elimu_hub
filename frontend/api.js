@@ -951,7 +951,7 @@
     card.append(mkEl('h1', 'text-lg sm:text-xl font-extrabold text-slate-900', 'Principal Overview'),
       mkEl('p', 'text-xs text-slate-500', 'A read-only window onto everything in your school. Nothing here changes any record. Phone numbers are masked.'));
     const bar = mkEl('div', 'flex flex-wrap items-center gap-2'); pr.tabs = {};
-    [['overview', 'Overview'], ['staff', 'Staff'], ['activity', 'Activity log'], ['sms', 'SMS to guardians'], ['learners', 'Learners']].forEach(([k, n]) => {
+    [['overview', 'Overview'], ['staff', 'Staff'], ['activity', 'Activity log'], ['sms', 'SMS to guardians'], ['learners', 'Learners'], ['manage', 'Manage']].forEach(([k, n]) => {
       const b = mkEl('button', 'px-4 py-2 rounded-xl font-bold text-xs cursor-pointer border', n); b.type = 'button'; b.addEventListener('click', () => showPrincipalTab(k)); pr.tabs[k] = b; bar.append(b);
     });
     pr.term = mkEl('select', MFIELD + ' font-bold bg-slate-50 text-xs'); [1, 2, 3].forEach((t) => { const o = mkEl('option', '', `Term ${t}`); o.value = t; pr.term.append(o); }); pr.term.value = '3';
@@ -967,10 +967,11 @@
 
   function showPrincipalTab(k) {
     pr.tab = k; pr.before = null;
+    if (k !== 'manage') pr.secret = null;   // a shown temporary password never lingers
     Object.entries(pr.tabs).forEach(([n, b]) => { b.style.cssText = n === k ? 'background:#065f46;color:#fff;border-color:#065f46' : 'background:#fff;color:#334155;border-color:#cbd5e1'; });
     pr.term.style.display = k === 'overview' ? '' : 'none';
     pr.body.replaceChildren(mkEl('p', 'text-xs text-slate-500', 'Loading...'));
-    ({ overview: loadPrincipalOverview, staff: loadPrincipalStaff, activity: loadPrincipalActivity, sms: loadPrincipalSms, learners: loadPrincipalLearners })[k]();
+    ({ overview: loadPrincipalOverview, staff: loadPrincipalStaff, activity: loadPrincipalActivity, sms: loadPrincipalSms, learners: loadPrincipalLearners, manage: loadPrincipalManage })[k]();
   }
 
   async function initPrincipal() {
@@ -1083,6 +1084,92 @@
   }
 
   document.addEventListener('elimu:signed-in', () => { initPrincipal(); });
+
+  // ---------------------------------------------------------------- principal: manage accounts, teachers and parent links
+  const MG = '/api/v1/principal/manage';
+  async function mgDo(path, opts, okMsg) {
+    const r = await api.request(`${MG}/${path}`, opts);
+    if (r.ok) { if (okMsg) showToast(okMsg, 'success'); await loadPrincipalManage(); } else showToast('Not done: ' + errorText(r), 'danger');
+    return r;
+  }
+  const mgSelect = (items, ph) => { const s = mkEl('select', MFIELD + ' text-xs bg-slate-50'); const first = mkEl('option', '', ph); first.value = ''; s.append(first); items.forEach(([v, n]) => { const o = mkEl('option', '', n); o.value = v; s.append(o); }); return s; };
+  const mgBtn = (txt, fn, danger) => { const b = mkEl('button', 'px-3 py-1.5 rounded-lg font-bold text-xs cursor-pointer border ' + (danger ? 'border-rose-300 text-rose-700' : 'border-emerald-800 bg-emerald-800 text-white'), txt); b.type = 'button'; b.addEventListener('click', fn); return b; };
+  const mgRow = (label, ...actions) => { const d = mkEl('div', 'flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 py-1.5'); d.append(mkEl('span', 'font-semibold text-slate-800', label)); const a = mkEl('span', 'flex flex-wrap gap-1.5'); a.append(...actions); d.append(a); return d; };
+  const mgForm = (...kids) => { const d = mkEl('div', 'flex flex-wrap items-center gap-2 pt-2'); d.append(...kids); return d; };
+  const mgClass = (c) => [`${c.grade}|${c.stream}`, `${c.grade} ${c.stream} (${c.learners})`];
+
+  async function loadPrincipalManage() {
+    const d = await pget(`${MG}/setup/`);
+    if (!d) return;
+    const out = [];
+    if (pr.secret) out.push(pr.secret);
+
+    // class teachers
+    const ct = block('Class teachers (they take the roll-call and rate competencies)');
+    d.class_teachers.forEach((c) => ct.append(mgRow(`${c.grade} ${c.stream}: ${c.name}`, mgBtn('Remove', () => { if (confirm(`Remove ${c.name} as class teacher of ${c.grade} ${c.stream}?`)) mgDo(`class-teachers/${c.id}/`, { method: 'DELETE' }, 'Removed.'); }, true))));
+    if (!d.class_teachers.length) ct.append(mkEl('p', 'text-slate-500', 'No class teachers assigned yet.'));
+    const ctC = mgSelect(d.classes.map(mgClass), 'Class'), ctT = mgSelect(d.teachers.map((t) => [t.username, t.name]), 'Teacher');
+    ct.append(mgForm(ctC, ctT, mgBtn('Assign', () => { if (!ctC.value || !ctT.value) return showToast('Choose a class and a teacher.', 'danger'); const [g, s] = ctC.value.split('|'); mgDo('class-teachers/', { json: { username: ctT.value, grade: g, stream: s } }, 'Class teacher assigned.'); })));
+    out.push(ct);
+
+    // subjects and subject teachers
+    const st = block('Subject teachers (they enter marks for their subject and class)');
+    d.subject_teachers.forEach((a) => st.append(mgRow(`${a.subject} · ${a.grade} ${a.stream}: ${a.name}`, mgBtn('Remove', () => { if (confirm(`Remove ${a.name} from ${a.subject}, ${a.grade} ${a.stream}?`)) mgDo(`subject-teachers/${a.id}/`, { method: 'DELETE' }, 'Removed.'); }, true))));
+    if (!d.subject_teachers.length) st.append(mkEl('p', 'text-slate-500', 'No subject teachers assigned yet.'));
+    const sS = mgSelect(d.subjects.map((s) => [s.id, s.name]), 'Subject'), sC = mgSelect(d.classes.map(mgClass), 'Class'), sT = mgSelect(d.teachers.map((t) => [t.username, t.name]), 'Teacher');
+    st.append(mgForm(sS, sC, sT, mgBtn('Assign', () => { if (!sS.value || !sC.value || !sT.value) return showToast('Choose a subject, a class and a teacher.', 'danger'); const [g, s] = sC.value.split('|'); mgDo('subject-teachers/', { json: { username: sT.value, subject_id: Number(sS.value), grade: g, stream: s } }, 'Subject teacher assigned.'); })));
+    const newSub = mkInput('text', MFIELD + ' text-xs', { placeholder: 'New subject, e.g. Mathematics', maxLength: 64 });
+    st.append(mgForm(newSub, mgBtn('Add subject', () => { if (newSub.value.trim()) mgDo('subjects/', { json: { name: newSub.value.trim() } }, 'Subject added.'); })));
+    out.push(st);
+
+    // accounts
+    const ac = block('People and accounts');
+    d.accounts.filter((a) => a.role !== 'PRINCIPAL').forEach((a) => {
+      const acts = [mgBtn('Reset password', () => { if (confirm(`Make a new temporary password for ${a.name}?`)) resetPw(a.username); }, true),
+        mgBtn(a.active ? 'Switch off' : 'Switch on', () => { if (confirm(`${a.active ? 'Switch off' : 'Switch on'} access for ${a.name}?`)) mgDo(`users/${encodeURIComponent(a.username)}/${a.active ? 'deactivate' : 'activate'}/`, { json: {} }, a.active ? 'Access switched off.' : 'Access switched on.'); }, a.active)];
+      ac.append(mgRow(`${a.name} (${a.username}) · ${a.role_name}${a.active ? '' : ' · OFF'}`, ...acts));
+    });
+    const u = mkInput('text', MFIELD + ' text-xs', { placeholder: 'username', maxLength: 30 }), f = mkInput('text', MFIELD + ' text-xs', { placeholder: 'First name', maxLength: 60 }),
+      l = mkInput('text', MFIELD + ' text-xs', { placeholder: 'Last name', maxLength: 60 }), ro = mgSelect(d.creatable_roles.map((r) => [r.value, r.name]), 'Role');
+    ac.append(mkEl('p', 'font-bold text-slate-700 pt-2', 'Create a new account'), mgForm(u, f, l, ro, mgBtn('Create', async () => {
+      const r = await api.request(`${MG}/users/`, { json: { username: u.value.trim(), first_name: f.value.trim(), last_name: l.value.trim(), role: ro.value } });
+      if (!r.ok) return showToast('Not created: ' + errorText(r), 'danger');
+      showSecret(`Account created for ${u.value.trim()}`, r.data.username, r.data.temporary_password); await loadPrincipalManage();
+    })));
+    out.push(ac);
+
+    // parent links
+    const pl = block('Parents and their children');
+    const parents = d.accounts.filter((a) => a.role === 'PARENT');
+    parents.forEach((p) => {
+      pl.append(mkEl('p', 'font-bold text-slate-800 pt-2', `${p.name} (${p.username})`));
+      p.children.forEach((c) => pl.append(mgRow(`${c.learner} · ${c.admission_number}${c.relationship ? ' · ' + c.relationship : ''}`, mgBtn('Unlink', () => { if (confirm(`Unlink ${c.learner} from ${p.name}?`)) mgDo(`parent-links/${c.link_id}/`, { method: 'DELETE' }, 'Unlinked.'); }, true))));
+      if (!p.children.length) pl.append(mkEl('p', 'text-slate-500', 'No child linked yet.'));
+    });
+    if (!parents.length) pl.append(mkEl('p', 'text-slate-500', 'No parent accounts yet. Create one above with the role Parent / Guardian.'));
+    const pP = mgSelect(parents.map((p) => [p.username, p.name]), 'Parent'), pA = mkInput('text', MFIELD + ' text-xs', { placeholder: 'Child admission no', maxLength: 32 }), pR = mkInput('text', MFIELD + ' text-xs', { placeholder: 'Relationship, e.g. Mother', maxLength: 40 });
+    pl.append(mkEl('p', 'font-bold text-slate-700 pt-2', 'Link a parent to a child'), mgForm(pP, pA, pR, mgBtn('Link', () => { if (!pP.value || !pA.value.trim()) return showToast('Choose a parent and type the admission number.', 'danger'); mgDo('parent-links/', { json: { username: pP.value, admission_number: pA.value.trim(), relationship: pR.value.trim() } }, 'Linked.'); })));
+    out.push(pl);
+    pr.body.replaceChildren(...out);
+  }
+
+  async function resetPw(username) {
+    const r = await api.request(`${MG}/users/${encodeURIComponent(username)}/reset-password/`, { json: {} });
+    if (!r.ok) return showToast('Not reset: ' + errorText(r), 'danger');
+    showSecret(`New temporary password for ${username}`, r.data.username, r.data.temporary_password); await loadPrincipalManage();
+  }
+
+  // a temporary password is shown once, here, and is never stored or logged
+  function showSecret(title, username, password) {
+    const box = mkEl('div', 'p-4 rounded-xl border-2 border-amber-400 bg-amber-50 space-y-2 text-xs');
+    const pw = mkEl('code', 'block p-2 bg-white rounded-lg text-base font-mono font-extrabold select-all', password);
+    const copy = mgBtn('Copy password', async () => { try { await navigator.clipboard.writeText(password); showToast('Copied.', 'success'); } catch (_) { showToast('Select the password and copy it by hand.', 'danger'); } });
+    const done = mgBtn('I have noted it. Hide', () => { pr.secret = null; box.remove(); }, true);
+    box.append(mkEl('p', 'font-extrabold text-amber-900', title), mkEl('p', 'text-amber-900', `Username: ${username}`), pw,
+      mkEl('p', 'text-amber-900', 'Give this to the person privately (not in a group chat). It is shown only once. Ask them to sign in and keep it safe. Bursars and admissions officers will be asked to set up their authenticator on first sign-in.'),
+      mgForm(copy, done));
+    pr.secret = box;
+  }
 
   // ---------------------------------------------------------------- e-Admin: school fees for the bursar and principal
   const GRADES = ['PP1', 'PP2', 'Grade 1', 'Grade 2', 'Grade 3', 'Grade 4', 'Grade 5', 'Grade 6', 'Grade 7', 'Grade 8', 'Grade 9', 'Grade 10', 'Grade 11', 'Grade 12'];

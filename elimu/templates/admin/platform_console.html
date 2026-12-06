@@ -1,0 +1,48 @@
+{% extends "admin/base_site.html" %}
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; Platform console</div>{% endblock %}
+{% block content %}
+<style>
+  .pc-cards{display:flex;flex-wrap:wrap;gap:12px;margin:0 0 20px}.pc-card{border:1px solid #cbd5e1;border-radius:12px;padding:12px 16px;min-width:140px;background:#f8fafc}
+  .pc-card b{display:block;font-size:22px}.pc-tag{padding:3px 9px;border-radius:8px;font-weight:700;font-size:12px}
+  .pc-ACTIVE{background:#a7f3d0;color:#064e3b}.pc-SOON{background:#fde68a;color:#78350f}.pc-EXPIRED,.pc-NEVER{background:#fecdd3;color:#881337}
+  .pc-warn{border:2px solid #dc2626;background:#fef2f2;border-radius:12px;padding:12px 16px;margin:0 0 20px}.pc-ok{color:#047857;font-weight:700}
+  table.pc{width:100%}table.pc td,table.pc th{padding:8px 10px;vertical-align:top}
+</style>
+<p>Counts only. This page never shows learner names, marks or fees. Open a school's own records only when its principal asks you to.</p>
+
+<div class="pc-cards">
+  <div class="pc-card"><b>{{ summary.schools }}</b>schools</div>
+  <div class="pc-card"><b>{{ summary.active }}</b>paid up</div>
+  <div class="pc-card"><b>{{ summary.soon }}</b>expiring within 7 days</div>
+  <div class="pc-card"><b>{{ summary.expired }}</b>expired or never paid</div>
+  <div class="pc-card"><b>{{ summary.learners }}</b>learners in total</div>
+  <div class="pc-card"><b>KES {{ summary.revenue_30d|floatformat:"0g" }}</b>subscriptions received, last 30 days</div>
+  <div class="pc-card"><b>KES {{ summary.expected_monthly|floatformat:"0g" }}</b>expected each month from paid-up schools</div>
+</div>
+
+{% if admin_members %}
+<div class="pc-warn"><b>Administrator accounts that belong to a school (there should be none):</b>
+  <ul>{% for m in admin_members %}<li>{{ m.user.username }} is in {{ m.tenant.name }} as {{ m.get_role_display }}{% if not m.is_active %} (already switched off){% endif %}</li>{% endfor %}</ul>
+  The app already ignores these memberships. To switch them off run: <code>python manage.py check_admin_memberships --deactivate</code></div>
+{% else %}<p class="pc-ok">Good: no administrator account belongs to any school.</p>{% endif %}
+
+{% if no_principal %}<div class="pc-warn" style="border-color:#d97706;background:#fffbeb"><b>Schools with no active principal:</b> {{ no_principal|join:", " }}. Add one under Tenant memberships.</div>{% endif %}
+
+<table class="pc">
+  <thead><tr><th>School</th><th>Subscription</th><th>People</th><th>Principal</th><th>Last activity</th><th>Last payment</th><th></th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr>
+      <td><b><a href="{{ r.school_url }}">{{ r.name }}</a></b><br>KNEC {{ r.knec_code }}</td>
+      <td><span class="pc-tag pc-{{ r.status }}">{{ r.status_label }}</span><br>
+        {% if r.paid_until %}until {{ r.paid_until|date:"j M Y" }}{% if r.status == "ACTIVE" or r.status == "SOON" %} ({{ r.days_left }} day{{ r.days_left|pluralize }} left){% endif %}{% endif %}<br>KES {{ r.fee|floatformat:"0g" }}/month</td>
+      <td>{{ r.learners }} learners<br>{{ r.staff }} staff<br>{{ r.parents }} parents</td>
+      <td>{% for p in r.principals %}{{ p.username }}<br><small>signed in {{ p.last_login|date:"j M Y"|default:"never" }}</small>{% empty %}<span style="color:#b91c1c">none</span>{% endfor %}</td>
+      <td>{{ r.last_activity|date:"j M Y H:i"|default:"none yet" }}</td>
+      <td>{% if r.last_receipt %}{{ r.last_receipt }}<br><small>{{ r.last_payment_on|date:"j M Y" }}</small>{% else %}none{% endif %}</td>
+      <td><a class="button" href="{{ r.pay_url }}">Record payment</a></td>
+    </tr>
+  {% empty %}<tr><td colspan="7">No schools yet. Add one under Tenants.</td></tr>{% endfor %}
+  </tbody>
+</table>
+{% endblock %}

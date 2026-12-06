@@ -176,7 +176,7 @@ class ProtectedDocumentView(APIView):
         if str(request.user.pk) != user_id:
             raise PermissionDenied("Link was issued to another user.")
         membership = TenantMembership.objects.filter(
-            user=request.user, tenant_id=tenant_id, is_active=True,
+            user=request.user, tenant_id=tenant_id, is_active=True, user__is_superuser=False, user__is_staff=False,
             role__in=IsAdmissionsOfficerOrPrincipal.ALLOWED_ROLES,
         ).first()
         if membership is None:

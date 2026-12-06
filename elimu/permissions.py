@@ -36,7 +36,7 @@ def resolve_membership(request):
         return None
     membership = (
         TenantMembership.objects.select_related("tenant")
-        .filter(user=user, tenant_id=tenant_id, is_active=True)
+        .filter(user=user, tenant_id=tenant_id, is_active=True, user__is_superuser=False, user__is_staff=False)  # platform administrators never act inside a school
         .first()
     )
     if membership is not None and not membership.tenant.subscription_active:

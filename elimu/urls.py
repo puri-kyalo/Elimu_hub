@@ -9,6 +9,7 @@ from .competency_views import CompetencyClassesView, CompetencyRatingView
 from .fee_views import FeeItemView, FeeLedgerView, FeeOptInView, FeePaymentView, FeeReverseView, FeeStatementView
 from .report_views import ParentChildrenView, ParentFeesView, ParentReportView, TermReportView
 from .principal_views import PrincipalActivityView, PrincipalLearnersView, PrincipalOverviewView, PrincipalSmsView, PrincipalStaffView
+from .manage_views import (ManageClassTeacherView, ManageParentLinkView, ManageSetupView, ManageSubjectTeacherView, ManageSubjectView, ManageUserActionView, ManageUserView)
 
 from .auth_views import CsrfView, LoginView, LogoutView, MeView, OtpConfirmView, OtpEnrollView
 from .store_views import (
@@ -64,4 +65,14 @@ urlpatterns = [
     path("api/v1/principal/activity/", PrincipalActivityView.as_view(), name="principal-activity"),
     path("api/v1/principal/sms/", PrincipalSmsView.as_view(), name="principal-sms"),
     path("api/v1/principal/learners/", PrincipalLearnersView.as_view(), name="principal-learners"),
+    path("api/v1/principal/manage/setup/", ManageSetupView.as_view(), name="manage-setup"),
+    path("api/v1/principal/manage/users/", ManageUserView.as_view(), name="manage-users"),
+    path("api/v1/principal/manage/users/<str:username>/<str:action>/", ManageUserActionView.as_view(), name="manage-user-action"),
+    path("api/v1/principal/manage/subjects/", ManageSubjectView.as_view(), name="manage-subjects"),
+    path("api/v1/principal/manage/class-teachers/", ManageClassTeacherView.as_view(), name="manage-class-teachers"),
+    path("api/v1/principal/manage/class-teachers/<int:pk>/", ManageClassTeacherView.as_view(), name="manage-class-teacher"),
+    path("api/v1/principal/manage/subject-teachers/", ManageSubjectTeacherView.as_view(), name="manage-subject-teachers"),
+    path("api/v1/principal/manage/subject-teachers/<int:pk>/", ManageSubjectTeacherView.as_view(), name="manage-subject-teacher"),
+    path("api/v1/principal/manage/parent-links/", ManageParentLinkView.as_view(), name="manage-parent-links"),
+    path("api/v1/principal/manage/parent-links/<int:pk>/", ManageParentLinkView.as_view(), name="manage-parent-link"),
 ]

@@ -120,7 +120,7 @@ class MeView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        memberships = TenantMembership.objects.filter(user=request.user, is_active=True).select_related("tenant")
+        memberships = TenantMembership.objects.filter(user=request.user, is_active=True, user__is_superuser=False, user__is_staff=False).select_related("tenant")
         verified = getattr(request.user, "is_verified", None)
         return Response({
             "username": request.user.get_username(),

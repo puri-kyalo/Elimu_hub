@@ -27,7 +27,7 @@ def _load_session(pin, user):
     session = ClashSession.objects.select_related("tenant").filter(pin=pin).exclude(status="ENDED").first()
     if session is None:
         return None
-    m = TenantMembership.objects.filter(user=user, tenant_id=session.tenant_id, is_active=True,
+    m = TenantMembership.objects.filter(user=user, tenant_id=session.tenant_id, is_active=True, user__is_superuser=False, user__is_staff=False,
                                         role__in=PLAYER_ROLES, tenant__paid_until__gt=timezone.now()).first()
     if m is None:
         return None

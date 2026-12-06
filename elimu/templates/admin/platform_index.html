@@ -1,0 +1,5 @@
+{% extends "admin/index.html" %}
+{% block content %}
+<p style="margin:0 0 16px"><a class="button" href="{% url 'admin:platform-console' %}" style="padding:10px 18px;font-weight:700">Open the Platform console (all schools)</a></p>
+{{ block.super }}
+{% endblock %}

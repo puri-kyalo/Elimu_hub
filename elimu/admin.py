@@ -298,3 +298,9 @@ class ParentLinkAdmin(admin.ModelAdmin):
         obj.save()
         log_event(action="PARENT_LINKED", object_type="LearnerProfile", object_id=obj.learner.admission_number, request=request,
                   tenant_id=obj.tenant_id, metadata={"parent": obj.user.username})
+
+
+# the platform console (all schools at a glance) lives on the admin site at <ADMIN_URL>platform/
+from .platform_console import install as _install_platform_console  # noqa: E402
+
+_install_platform_console(admin.site)

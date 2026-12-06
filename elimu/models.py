@@ -100,6 +100,18 @@ class TenantMembership(models.Model):
     class Meta:
         unique_together = ("user", "tenant")
 
+    ADMIN_MESSAGE = ("Platform administrator accounts cannot belong to a school. Use a separate, ordinary account for school work.")
+
+    def clean(self):
+        from django.core.exceptions import ValidationError
+        if self.user_id and (self.user.is_superuser or self.user.is_staff):
+            raise ValidationError(self.ADMIN_MESSAGE)
+
+    def save(self, *args, **kwargs):
+        if self._state.adding:   # only new memberships are checked, so old rows can still be switched off
+            self.clean()
+        super().save(*args, **kwargs)
+
 
 class LearnerProfile(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
