@@ -10,6 +10,7 @@ from .fee_views import FeeItemView, FeeLedgerView, FeeOptInView, FeePaymentView,
 from .report_views import ParentChildrenView, ParentFeesView, ParentReportView, TermReportView
 from .principal_views import PrincipalActivityView, PrincipalLearnersView, PrincipalOverviewView, PrincipalSmsView, PrincipalStaffView
 from .manage_views import (ManageClassTeacherView, ManageParentLinkView, ManageSetupView, ManageSubjectTeacherView, ManageSubjectView, ManageUserActionView, ManageUserView)
+from .teaching_views import (TeachingCoverageView, TeachingDocActionView, TeachingDocDetailView, TeachingDocListView, TeachingDocVerifyView, TeachingOptionsView)
 
 from .auth_views import CsrfView, LoginView, LogoutView, MeView, OtpConfirmView, OtpEnrollView
 from .store_views import (
@@ -75,4 +76,10 @@ urlpatterns = [
     path("api/v1/principal/manage/subject-teachers/<int:pk>/", ManageSubjectTeacherView.as_view(), name="manage-subject-teacher"),
     path("api/v1/principal/manage/parent-links/", ManageParentLinkView.as_view(), name="manage-parent-links"),
     path("api/v1/principal/manage/parent-links/<int:pk>/", ManageParentLinkView.as_view(), name="manage-parent-link"),
+    path("api/v1/teaching/options/", TeachingOptionsView.as_view(), name="teaching-options"),
+    path("api/v1/teaching/docs/", TeachingDocListView.as_view(), name="teaching-docs"),
+    path("api/v1/teaching/docs/<uuid:pk>/", TeachingDocDetailView.as_view(), name="teaching-doc"),
+    path("api/v1/teaching/docs/<uuid:pk>/verify/", TeachingDocVerifyView.as_view(), name="teaching-doc-verify"),
+    path("api/v1/teaching/docs/<uuid:pk>/<str:action>/", TeachingDocActionView.as_view(), name="teaching-doc-action"),
+    path("api/v1/teaching/coverage/", TeachingCoverageView.as_view(), name="teaching-coverage"),
 ]

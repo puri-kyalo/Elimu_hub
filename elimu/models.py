@@ -504,6 +504,63 @@ class ParentLink(models.Model):
         return f"{self.user} -> {self.learner_id}"
 
 
+# ---------------------------------------------------------------- e-Teaching: schemes of work and lesson plans
+class TeachingDocument(models.Model):
+    """A scheme of work or a lesson plan. Teachers write it, the HOD or principal approves it, and approval seals it
+    with a SHA-256 e-stamp over its content, so any later change to an approved plan can be detected."""
+
+    class Kind(models.TextChoices):
+        SCHEME = "SCHEME", "Scheme of work"
+        LESSON = "LESSON", "Lesson plan"
+
+    class Status(models.TextChoices):
+        DRAFT = "DRAFT", "Draft"
+        SUBMITTED = "SUBMITTED", "Waiting for approval"
+        APPROVED = "APPROVED", "Approved"
+        RETURNED = "RETURNED", "Returned for changes"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    tenant = models.ForeignKey(SchoolTenant, on_delete=models.CASCADE)
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    kind = models.CharField(max_length=8, choices=Kind.choices)
+    subject = models.ForeignKey(Subject, on_delete=models.PROTECT)
+    grade = models.CharField(max_length=16, choices=GradeLevel.choices)
+    term = models.PositiveSmallIntegerField()
+    year = models.PositiveSmallIntegerField()
+    title = models.CharField(max_length=150)
+    content = models.JSONField(default=dict)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.DRAFT)
+    version = models.PositiveSmallIntegerField(default=1)
+    supersedes = models.ForeignKey("self", null=True, blank=True, on_delete=models.SET_NULL, related_name="revisions")
+    review_note = models.CharField(max_length=300, blank=True, default="")
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    stamp = models.CharField(max_length=64, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["tenant", "status", "kind"]), models.Index(fields=["tenant", "author"])]
+        ordering = ["-updated_at"]
+
+    def stamp_payload(self):
+        return {"id": str(self.id), "tenant": str(self.tenant_id), "kind": self.kind, "author": self.author.username, "subject": self.subject.name,
+                "grade": self.grade, "term": self.term, "year": self.year, "title": self.title, "version": self.version, "content": self.content,
+                "approved_by": self.reviewed_by.username if self.reviewed_by_id else "", "approved_at": self.reviewed_at.isoformat() if self.reviewed_at else ""}
+
+    def compute_stamp(self) -> str:
+        body = json.dumps(self.stamp_payload(), sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        return hashlib.sha256(body.encode("utf-8")).hexdigest()
+
+    @property
+    def stamp_ok(self) -> bool:
+        return self.status == self.Status.APPROVED and bool(self.stamp) and self.stamp == self.compute_stamp()
+
+    def __str__(self):
+        return f"{self.get_kind_display()}: {self.title}"
+
+
 # ---------------------------------------------------------------- store / M-Pesa
 class Resource(models.Model):
     LEVELS = {

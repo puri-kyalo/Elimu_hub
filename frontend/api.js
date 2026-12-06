@@ -1171,6 +1171,208 @@
     pr.secret = box;
   }
 
+  // ---------------------------------------------------------------- e-Teaching & TSC: schemes of work and lesson plans
+  const TT = '/api/v1/teaching';
+  const tc = { built: false, tab: 'mine', opts: null };
+  const T_STATUS = { DRAFT: ['#e2e8f0', '#334155'], SUBMITTED: ['#fde68a', '#78350f'], APPROVED: ['#a7f3d0', '#064e3b'], RETURNED: ['#fecdd3', '#881337'] };
+  const SCHEME_FIELDS = [['topic', 'Strand / topic', 'line'], ['outcomes', 'Specific learning outcomes', 'area'], ['activities', 'Learning experiences', 'area'], ['resources', 'Learning resources', 'line'], ['assessment', 'Assessment', 'line']];
+  const LESSON_FIELDS = [['topic', 'Topic', 'line'], ['strand', 'Strand', 'line'], ['sub_strand', 'Sub-strand', 'line'], ['outcomes', 'Specific learning outcomes', 'area'], ['inquiry_question', 'Key inquiry question', 'line'],
+    ['values', 'Values', 'line'], ['intro', 'Introduction', 'area'], ['development', 'Lesson development', 'area'], ['conclusion', 'Conclusion', 'area'], ['resources', 'Learning resources', 'line'],
+    ['assessment', 'Assessment', 'line'], ['reflection', 'Reflection (after the lesson)', 'area']];
+  const tBtn = (txt, fn, kind) => { const b = mkEl('button', 'px-3 py-1.5 rounded-lg font-bold text-xs cursor-pointer border ' + (kind === 'danger' ? 'border-rose-300 text-rose-700' : kind === 'solid' ? 'border-emerald-800 bg-emerald-800 text-white' : 'border-slate-300 text-slate-800'), txt); b.type = 'button'; b.addEventListener('click', fn); return b; };
+  const tChip = (st, txt) => { const s = mkEl('span', 'px-2.5 py-1 rounded-lg font-bold text-[11px]', txt); s.style.background = T_STATUS[st][0]; s.style.color = T_STATUS[st][1]; return s; };
+
+  function buildTeaching() {
+    if (tc.built) return;
+    tc.built = true;
+    const sec = document.getElementById('mod-teaching');
+    const demo = document.getElementById('tsc-lesson-list');
+    if (demo && demo.closest('.bg-white')) demo.closest('.bg-white').style.display = 'none';   // the old demo list had invented numbers
+    const card = mkEl('div', 'bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4');
+    card.append(mkEl('h1', 'text-lg sm:text-xl font-extrabold text-slate-900', 'Schemes of Work and Lesson Plans'),
+      mkEl('p', 'text-xs text-slate-500', 'Teachers write and submit. The head of department or principal approves. An approved plan gets an e-stamp (SHA-256) so any later change can be detected.'));
+    tc.bar = mkEl('div', 'flex flex-wrap items-center gap-2'); tc.tabs = {};
+    [['mine', 'My documents'], ['review', 'To review'], ['coverage', 'Coverage']].forEach(([k, n]) => { const b = mkEl('button', 'px-4 py-2 rounded-xl font-bold text-xs cursor-pointer border', n); b.type = 'button'; b.addEventListener('click', () => showTeachingTab(k)); tc.tabs[k] = b; tc.bar.append(b); });
+    tc.body = mkEl('div', 'space-y-3');
+    card.append(tc.bar, tc.body); sec.prepend(card);
+    if (!document.getElementById('tsc-print-style')) {
+      const st = document.createElement('style'); st.id = 'tsc-print-style';
+      st.textContent = '@media print{body.printing-tsc>*:not(#tsc-print-root){display:none!important}#tsc-print-root{display:block!important;color:#000;font:12pt serif}}#tsc-print-root{display:none}';
+      document.head.append(st);
+    }
+  }
+
+  async function initTeaching() {
+    if (!['TEACHER', 'HOD', 'PRINCIPAL'].includes(api.role) || !api.tenantId) return;
+    buildTeaching();
+    const r = await api.request(`${TT}/options/`);
+    if (!r.ok) { tc.body.replaceChildren(mkEl('p', 'text-xs text-rose-700 font-semibold', errorText(r))); return; }
+    tc.opts = r.data;
+    tc.tabs.review.style.display = tc.opts.can_review ? '' : 'none';
+    showTeachingTab(tc.opts.can_author ? 'mine' : 'review');
+  }
+
+  function showTeachingTab(k) {
+    tc.tab = k;
+    Object.entries(tc.tabs).forEach(([n, b]) => { b.style.cssText = (n === 'review' && !tc.opts.can_review ? 'display:none;' : '') + (n === k ? 'background:#065f46;color:#fff;border-color:#065f46' : 'background:#fff;color:#334155;border-color:#cbd5e1'); });
+    ({ mine: loadMyDocs, review: loadReviewDocs, coverage: loadCoverage })[k]();
+  }
+
+  function docCard(d, actions) {
+    const c = mkEl('div', 'p-3 rounded-xl border border-slate-200 text-xs space-y-1.5');
+    const top = mkEl('div', 'flex flex-wrap items-center gap-2'); top.append(mkEl('span', 'font-extrabold text-slate-900 text-sm', d.title), tChip(d.status, d.status_name));
+    if (d.status === 'APPROVED') top.append(mkEl('span', 'font-mono font-bold ' + (d.stamp_ok ? 'text-emerald-700' : 'text-rose-700'), d.stamp_ok ? `✓ e-Stamp ${d.stamp_code}` : '⚠ CONTENT CHANGED AFTER APPROVAL'));
+    c.append(top, mkEl('p', 'text-slate-600', `${d.kind_name} · ${d.subject} · ${d.grade} · Term ${d.term} ${d.year} · version ${d.version} · by ${d.author}`));
+    if (d.status === 'RETURNED' && d.review_note) c.append(mkEl('p', 'text-rose-800 bg-rose-50 border border-rose-200 rounded-lg px-3 py-1.5', `Returned: ${d.review_note}`));
+    const row = mkEl('div', 'flex flex-wrap gap-1.5 pt-1'); row.append(...actions); c.append(row); return c;
+  }
+
+  async function tcAct(id, action, body, okMsg, after) {
+    const r = await api.request(`${TT}/docs/${id}/${action}/`, { json: body || {} });
+    if (r.ok) { if (okMsg) showToast(okMsg, 'success'); if (after) after(r); else showTeachingTab(tc.tab); } else showToast('Not done: ' + errorText(r), 'danger');
+  }
+
+  async function loadMyDocs() {
+    const head = mkEl('div', 'flex flex-wrap items-center gap-2');
+    if (tc.opts.can_author) head.append(tBtn('+ New scheme of work', () => openEditor('SCHEME'), 'solid'), tBtn('+ New lesson plan', () => openEditor('LESSON'), 'solid'));
+    else head.append(mkEl('p', 'text-xs text-slate-500', 'The principal reviews plans. Open "To review" to approve them.'));
+    tc.body.replaceChildren(head, mkEl('p', 'text-xs text-slate-500', 'Loading...'));
+    const r = await api.request(`${TT}/docs/?scope=mine`);
+    if (!r.ok) { tc.body.replaceChildren(head, mkEl('p', 'text-xs text-rose-700', errorText(r))); return; }
+    const cards = (r.data.results || []).map((d) => {
+      const acts = [tBtn('Open', () => openView(d.id))];
+      if (d.status === 'DRAFT' || d.status === 'RETURNED') acts.push(tBtn('Edit', () => openEditor(d.kind, d.id)), tBtn('Submit for approval', () => tcAct(d.id, 'submit', {}, 'Submitted for approval.')), tBtn('Delete', async () => { if (!confirm('Delete this document?')) return; const x = await api.request(`${TT}/docs/${d.id}/`, { method: 'DELETE' }); if (x.ok) showTeachingTab('mine'); else showToast(errorText(x), 'danger'); }, 'danger'));
+      if (d.status === 'APPROVED') acts.push(tBtn('Print', () => printDoc(d.id)), tBtn('Revise', () => tcAct(d.id, 'revise', {}, 'A new draft was created.', (x) => openEditor(d.kind, x.data.id))));
+      return docCard(d, acts);
+    });
+    tc.body.replaceChildren(head, ...(cards.length ? cards : [mkEl('p', 'text-xs text-slate-500', 'Nothing yet. Start with a scheme of work for your subject and class.')]));
+  }
+
+  async function loadReviewDocs() {
+    tc.body.replaceChildren(mkEl('p', 'text-xs text-slate-500', 'Loading...'));
+    const r = await api.request(`${TT}/docs/?scope=review`);
+    if (!r.ok) { tc.body.replaceChildren(mkEl('p', 'text-xs text-rose-700', errorText(r))); return; }
+    const cards = (r.data.results || []).map((d) => docCard(d, [tBtn('Read and decide', () => openView(d.id), 'solid')]));
+    tc.body.replaceChildren(...(cards.length ? cards : [mkEl('p', 'text-xs text-emerald-700 font-bold', 'Nothing is waiting for approval.')]));
+  }
+
+  // one document as a clean page, used for reading, approving and printing
+  function renderDoc(d) {
+    const root = mkEl('div', 'space-y-3 text-xs');
+    root.append(mkEl('h2', 'text-base font-extrabold', d.title), mkEl('p', '', `${d.kind_name} · ${d.subject} · ${d.grade} · Term ${d.term} ${d.year} · version ${d.version}`), mkEl('p', '', `Author: ${d.author}`));
+    const section = (label, val) => { if (!val) return; const s = mkEl('div', 'space-y-0.5'); s.append(mkEl('p', 'font-bold', label), mkEl('p', 'whitespace-pre-wrap', val)); root.append(s); };
+    if (d.kind === 'SCHEME') (d.content.weeks || []).forEach((w) => { const b = mkEl('div', 'border border-slate-300 rounded-lg p-2 space-y-1'); b.append(mkEl('p', 'font-extrabold', `Week ${w.week}: ${w.topic || ''}`)); SCHEME_FIELDS.slice(1).forEach(([k, l]) => { if (w[k]) { b.append(mkEl('p', 'font-bold', l), mkEl('p', 'whitespace-pre-wrap', w[k])); } }); root.append(b); });
+    else {
+      if (d.content.week || d.content.lesson_date || d.content.duration_min) section('Lesson', [d.content.week ? `Week ${d.content.week}` : '', d.content.lesson_date || '', d.content.duration_min ? `${d.content.duration_min} minutes` : ''].filter(Boolean).join(' · '));
+      LESSON_FIELDS.forEach(([k, l]) => section(l, d.content[k]));
+      const names = Object.fromEntries((tc.opts.competencies || []).map((c) => [c.code, c.name]));
+      section('Core competencies', (d.content.competencies || []).map((c) => names[c] || c).join(', '));
+    }
+    if (d.status === 'APPROVED') root.append(mkEl('p', 'font-mono font-bold border-t border-slate-300 pt-2', `Approved by ${d.reviewed_by} on ${new Date(d.reviewed_at).toLocaleDateString('en-KE')}  ·  e-Stamp (SHA-256): ${d.stamp}`));
+    return root;
+  }
+
+  async function openView(id) {
+    const r = await api.request(`${TT}/docs/${id}/`);
+    if (!r.ok) { showToast(errorText(r), 'danger'); return; }
+    const d = r.data, acts = [tBtn('Back', () => showTeachingTab(tc.tab))];
+    if (d.status === 'APPROVED') acts.push(tBtn('Print', () => printDoc(id)), tBtn('Verify e-stamp', async () => { const v = await api.request(`${TT}/docs/${id}/verify/`); showToast(v.ok ? (v.data.valid ? 'The e-stamp matches. The plan is unchanged since approval.' : 'WARNING: the content does not match the e-stamp.') : errorText(v), v.ok && v.data.valid ? 'success' : 'danger'); }));
+    if (d.status === 'SUBMITTED' && tc.opts.can_review && !d.mine) acts.push(tBtn('Approve and stamp', () => { if (confirm('Approve this document and issue its e-stamp?')) tcAct(id, 'approve', {}, 'Approved and stamped.', () => showTeachingTab('review')); }, 'solid'),
+      tBtn('Return for changes', () => { const note = prompt('What needs to change? (5 to 300 characters)'); if (note) tcAct(id, 'return', { note }, 'Returned to the author.', () => showTeachingTab('review')); }, 'danger'));
+    const bar = mkEl('div', 'flex flex-wrap gap-1.5'); bar.append(...acts, tChip(d.status, d.status_name));
+    tc.body.replaceChildren(bar, renderDoc(d));
+  }
+
+  async function printDoc(id) {
+    const r = await api.request(`${TT}/docs/${id}/`);
+    if (!r.ok) { showToast(errorText(r), 'danger'); return; }
+    let root = document.getElementById('tsc-print-root');
+    if (!root) { root = document.createElement('div'); root.id = 'tsc-print-root'; document.body.append(root); }
+    root.replaceChildren(renderDoc(r.data));
+    document.body.classList.add('printing-tsc');
+    window.print();
+    document.body.classList.remove('printing-tsc');
+  }
+
+  async function openEditor(kind, id) {
+    let doc = null;
+    if (id) { const r = await api.request(`${TT}/docs/${id}/`); if (!r.ok) { showToast(errorText(r), 'danger'); return; } doc = r.data; }
+    if (!tc.opts.choices.length) { showToast('You have no subject assigned yet. Ask the principal to assign you a subject and class.', 'danger'); return; }
+    const f = {}, wrap = mkEl('div', 'space-y-3 text-xs');
+    wrap.append(mkEl('h2', 'text-sm font-extrabold', `${id ? 'Edit' : 'New'} ${kind === 'SCHEME' ? 'scheme of work' : 'lesson plan'}`));
+    const meta = mkEl('div', 'flex flex-wrap gap-2');
+    f.subject = mkEl('select', MFIELD + ' bg-slate-50'); tc.opts.choices.forEach((c, i) => { const o = mkEl('option', '', `${c.subject} · ${c.grade}`); o.value = i; f.subject.append(o); });
+    if (doc) { const i = tc.opts.choices.findIndex((c) => c.subject_id === doc.subject_id && c.grade === doc.grade); if (i >= 0) f.subject.value = i; }
+    f.term = mkEl('select', MFIELD + ' bg-slate-50'); [1, 2, 3].forEach((t) => { const o = mkEl('option', '', `Term ${t}`); o.value = t; f.term.append(o); }); f.term.value = doc ? doc.term : '3';
+    f.year = mkInput('number', MFIELD, { value: doc ? doc.year : tc.opts.year, min: tc.opts.year - 1, max: tc.opts.year }); f.year.style.width = '90px';
+    f.title = mkInput('text', MFIELD, { placeholder: 'Title, e.g. Term 3 Mathematics scheme', maxLength: 150, value: doc ? doc.title : '' }); f.title.style.minWidth = '260px';
+    meta.append(f.subject, f.term, f.year, f.title); wrap.append(meta);
+
+    const field = (label, kind2, value) => {
+      const w = mkEl('label', 'flex flex-col gap-1 font-bold text-slate-700', label);
+      const i = kind2 === 'area' ? mkEl('textarea', MFIELD + ' font-normal') : mkInput('text', MFIELD + ' font-normal'); if (kind2 === 'area') i.rows = 3; i.value = value || ''; w.append(i); wrap.append(w); return i;
+    };
+    const getters = [];
+    if (kind === 'SCHEME') {
+      const weeksBox = mkEl('div', 'space-y-2'), weeks = [];
+      const addWeek = (w) => {
+        const b = mkEl('div', 'border border-slate-300 rounded-xl p-3 space-y-2'), refs = {};
+        refs.week = mkInput('number', MFIELD, { min: 1, max: 20, value: w ? w.week : weeks.length + 1 }); refs.week.style.width = '80px';
+        const head = mkEl('div', 'flex items-center gap-2'); head.append(mkEl('span', 'font-bold', 'Week'), refs.week, tBtn('Remove week', () => { weeks.splice(weeks.indexOf(refs), 1); b.remove(); }, 'danger')); b.append(head);
+        SCHEME_FIELDS.forEach(([k, l, t]) => { const lab = mkEl('label', 'flex flex-col gap-1 font-bold text-slate-700', l); refs[k] = t === 'area' ? mkEl('textarea', MFIELD + ' font-normal') : mkInput('text', MFIELD + ' font-normal'); if (t === 'area') refs[k].rows = 2; refs[k].value = w ? w[k] || '' : ''; lab.append(refs[k]); b.append(lab); });
+        weeks.push(refs); weeksBox.append(b);
+      };
+      ((doc && doc.content.weeks) || []).forEach(addWeek); if (!doc) addWeek();
+      wrap.append(weeksBox, tBtn('+ Add a week', () => addWeek()));
+      getters.push(() => ({ weeks: weeks.map((r) => ({ week: Number(r.week.value), ...Object.fromEntries(SCHEME_FIELDS.map(([k]) => [k, r[k].value])) })) }));
+    } else {
+      const c = (doc && doc.content) || {}, m2 = mkEl('div', 'flex flex-wrap gap-2');
+      f.week = mkInput('number', MFIELD, { min: 1, max: 20, placeholder: 'Week', value: c.week || '' }); f.week.style.width = '80px';
+      f.day = mkInput('date', MFIELD, { value: c.lesson_date || '' });
+      f.mins = mkInput('number', MFIELD, { min: 10, max: 240, placeholder: 'Minutes', value: c.duration_min || '' }); f.mins.style.width = '100px';
+      m2.append(f.week, f.day, f.mins); wrap.append(m2);
+      const refs = LESSON_FIELDS.map(([k, l, t]) => [k, field(l, t, c[k])]);
+      const comp = mkEl('div', 'flex flex-wrap gap-3'); comp.append(mkEl('span', 'font-bold', 'Core competencies:'));
+      const cbs = tc.opts.competencies.map((x) => { const cb = mkInput('checkbox', ''); cb.checked = (c.competencies || []).includes(x.code); const l = mkEl('label', 'flex items-center gap-1', ` ${x.name}`); l.prepend(cb); comp.append(l); return [x.code, cb]; });
+      wrap.append(comp);
+      getters.push(() => ({ ...Object.fromEntries(refs.map(([k, i]) => [k, i.value])), competencies: cbs.filter(([, cb]) => cb.checked).map(([code]) => code),
+        week: f.week.value ? Number(f.week.value) : null, lesson_date: f.day.value || null, duration_min: f.mins.value ? Number(f.mins.value) : null }));
+    }
+    const save = async (submit) => {
+      const ch = tc.opts.choices[Number(f.subject.value)];
+      const payload = { kind, subject_id: ch.subject_id, grade: ch.grade, term: Number(f.term.value), year: Number(f.year.value), title: f.title.value.trim(), content: getters[0]() };
+      const r = await api.request(id ? `${TT}/docs/${id}/` : `${TT}/docs/`, { method: id ? 'PUT' : 'POST', json: payload });
+      if (!r.ok) { showToast('Not saved: ' + errorText(r), 'danger'); return; }
+      const docId = id || r.data.id;
+      if (submit) { const s = await api.request(`${TT}/docs/${docId}/submit/`, { json: {} }); if (!s.ok) { showToast('Saved as a draft, but not submitted: ' + errorText(s), 'danger'); showTeachingTab('mine'); return; } showToast('Submitted for approval.', 'success'); } else showToast('Draft saved.', 'success');
+      showTeachingTab('mine');
+    };
+    wrap.append(mkEl('div', 'flex flex-wrap gap-2 pt-2'));
+    wrap.lastChild.append(tBtn('Save draft', () => save(false), 'solid'), tBtn('Save and submit for approval', () => save(true), 'solid'), tBtn('Cancel', () => showTeachingTab('mine')));
+    tc.body.replaceChildren(wrap);
+  }
+
+  async function loadCoverage() {
+    const term = mkEl('select', MFIELD + ' bg-slate-50 font-bold'); [1, 2, 3].forEach((t) => { const o = mkEl('option', '', `Term ${t}`); o.value = t; term.append(o); }); term.value = tc.covTerm || '3';
+    const box = mkEl('div', 'space-y-2');
+    const draw = async () => {
+      tc.covTerm = term.value; box.replaceChildren(mkEl('p', 'text-xs text-slate-500', 'Loading...'));
+      const r = await api.request(`${TT}/coverage/?term=${term.value}&year=${tc.opts.year}`);
+      if (!r.ok) { box.replaceChildren(mkEl('p', 'text-xs text-rose-700', errorText(r))); return; }
+      const s = r.data.summary, cards = mkEl('div', 'grid grid-cols-2 lg:grid-cols-4 gap-3');
+      const stat = (a, b, c) => { const d = mkEl('div', 'p-3 rounded-2xl bg-slate-50 border border-slate-200'); d.append(mkEl('p', 'text-[11px] font-bold text-slate-500', a), mkEl('p', 'text-xl font-extrabold font-mono', b), mkEl('p', 'text-[11px] text-slate-500', c)); return d; };
+      cards.append(stat('Scheme coverage', s.scheme_coverage_pct === null ? '-' : `${s.scheme_coverage_pct}%`, `${s.schemes_approved} of ${s.assignments} classes have an approved scheme`), stat('Lesson plans approved', String(s.lessons_approved), 'this term'), stat('Lesson plans waiting', String(s.lessons_waiting), 'for approval'));
+      const NAMES = { APPROVED: 'Approved', SUBMITTED: 'Waiting', RETURNED: 'Returned', DRAFT: 'Draft', NONE: 'Not started' };
+      const rows = r.data.rows.map((x) => { const l = mkEl('div', 'flex flex-wrap justify-between gap-2 border-b border-slate-100 py-1.5 text-xs'); l.append(mkEl('span', 'font-semibold text-slate-800', `${x.teacher} · ${x.subject} · ${x.grade}`), mkEl('span', 'font-mono ' + (x.scheme === 'APPROVED' ? 'text-emerald-700' : x.scheme === 'NONE' ? 'text-rose-700' : 'text-amber-700'), `Scheme: ${NAMES[x.scheme]} · Lessons approved: ${x.lessons_approved}`)); return l; });
+      box.replaceChildren(cards, ...(rows.length ? rows : [mkEl('p', 'text-xs text-slate-500', 'No subject teaching assignments yet. The principal assigns them under Manage.')]),
+        mkEl('p', 'text-[11px] text-slate-500 pt-2', 'This counts submitted and approved plans. It is not the TSC TPAD2 appraisal.'));
+    };
+    term.addEventListener('change', draw);
+    tc.body.replaceChildren(term, box); draw();
+  }
+
+  document.addEventListener('elimu:signed-in', () => { initTeaching(); });
+
   // ---------------------------------------------------------------- e-Admin: school fees for the bursar and principal
   const GRADES = ['PP1', 'PP2', 'Grade 1', 'Grade 2', 'Grade 3', 'Grade 4', 'Grade 5', 'Grade 6', 'Grade 7', 'Grade 8', 'Grade 9', 'Grade 10', 'Grade 11', 'Grade 12'];
   const fe = { mounted: false, rows: [], open: null };

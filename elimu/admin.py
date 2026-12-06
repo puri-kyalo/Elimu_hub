@@ -11,7 +11,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from .audit import log_event
 from .malware import MalwareFound, ScanUnavailable, scan_upload
 from .models import (
-    AdmissionApplication, Assessment, AttendanceRecord, AuditLog, ClassAssignment, CompetencyRating, FeeItem, FeeOptIn, FeePayment, Mark, ParentLink, Subject, SubjectAssignment, LearnerProfile, PaymentIntent, SmsOutbox, Resource, ResourceEntitlement,
+    AdmissionApplication, Assessment, AttendanceRecord, AuditLog, ClassAssignment, CompetencyRating, FeeItem, FeeOptIn, FeePayment, Mark, ParentLink, TeachingDocument, Subject, SubjectAssignment, LearnerProfile, PaymentIntent, SmsOutbox, Resource, ResourceEntitlement,
     SchoolTenant, SubscriptionPayment, TenantMembership,
 )
 from .securepaths import resolve_under
@@ -298,6 +298,13 @@ class ParentLinkAdmin(admin.ModelAdmin):
         obj.save()
         log_event(action="PARENT_LINKED", object_type="LearnerProfile", object_id=obj.learner.admission_number, request=request,
                   tenant_id=obj.tenant_id, metadata={"parent": obj.user.username})
+
+
+@admin.register(TeachingDocument)
+class TeachingDocumentAdmin(ReadOnlyAdmin):
+    list_display = ("title", "kind", "subject", "grade", "term", "year", "status", "author", "tenant")
+    list_filter = ("tenant", "kind", "status", "year", "term")
+    exclude = ("content",)
 
 
 # the platform console (all schools at a glance) lives on the admin site at <ADMIN_URL>platform/
