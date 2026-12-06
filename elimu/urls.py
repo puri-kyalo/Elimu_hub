@@ -11,6 +11,8 @@ from .report_views import ParentChildrenView, ParentFeesView, ParentReportView, 
 from .principal_views import PrincipalActivityView, PrincipalLearnersView, PrincipalOverviewView, PrincipalSmsView, PrincipalStaffView
 from .manage_views import (ManageClassTeacherView, ManageParentLinkView, ManageSetupView, ManageSubjectTeacherView, ManageSubjectView, ManageUserActionView, ManageUserView)
 from .teaching_views import (TeachingCoverageView, TeachingDocActionView, TeachingDocDetailView, TeachingDocListView, TeachingDocVerifyView, TeachingOptionsView)
+from .clash_views import ClashEndView, ClashJoinView, ClashResultsView, ClashSessionDetailView, ClashSessionsView
+from .rubric_views import RubricDetailView, RubricListView
 
 from .auth_views import CsrfView, LoginView, LogoutView, MeView, OtpConfirmView, OtpEnrollView
 from .store_views import (
@@ -82,4 +84,11 @@ urlpatterns = [
     path("api/v1/teaching/docs/<uuid:pk>/verify/", TeachingDocVerifyView.as_view(), name="teaching-doc-verify"),
     path("api/v1/teaching/docs/<uuid:pk>/<str:action>/", TeachingDocActionView.as_view(), name="teaching-doc-action"),
     path("api/v1/teaching/coverage/", TeachingCoverageView.as_view(), name="teaching-coverage"),
+    path("api/v1/clash/sessions/", ClashSessionsView.as_view(), name="clash-sessions"),
+    path("api/v1/clash/sessions/<str:pin>/", ClashSessionDetailView.as_view(), name="clash-session"),
+    path("api/v1/clash/sessions/<str:pin>/end/", ClashEndView.as_view(), name="clash-end"),
+    path("api/v1/clash/join/<str:pin>/", ClashJoinView.as_view(), name="clash-join"),
+    path("api/v1/clash/results/<str:pin>/", ClashResultsView.as_view(), name="clash-results"),
+    path("api/v1/rubrics/", RubricListView.as_view(), name="rubrics"),
+    path("api/v1/rubrics/<int:pk>/", RubricDetailView.as_view(), name="rubric"),
 ]

@@ -72,6 +72,23 @@ def _start_question(session_id, order):
         return {"order": q.order, "text": q.text, "options": q.options, "time_limit_s": q.time_limit_s}  # no correct_index
 
 
+@database_sync_to_async
+def _end_session(session_id):
+    ClashSession.objects.filter(pk=session_id).update(status=ClashSession.Status.ENDED)
+    return _top(session_id)
+
+
+@database_sync_to_async
+def _top_async(session_id):
+    return _top(session_id)
+
+
+def _top(session_id, n=10):
+    from .clash_views import leaderboard  # local import: clash_views pulls in the REST stack
+    s = ClashSession.objects.get(pk=session_id)
+    return [{"rank": r["rank"], "name": r["name"], "points": r["points"]} for r in leaderboard(s, full_names=False)[:n]]
+
+
 class EClashQuizConsumer(AsyncWebsocketConsumer):
     async def connect(self):
         user = self.scope.get("user")
@@ -144,6 +161,12 @@ class EClashQuizConsumer(AsyncWebsocketConsumer):
             if q is None:
                 return await self._error("NO_SUCH_QUESTION")
             await self.channel_layer.group_send(self.group, {"type": "broadcast", "payload": {"type": "QUESTION", **q}})
+        elif kind == "SHOW_LEADERBOARD" and self.is_host:
+            top = await _top_async(self.session_id)
+            await self.channel_layer.group_send(self.group, {"type": "broadcast", "payload": {"type": "LEADERBOARD", "top": top}})
+        elif kind == "END_SESSION" and self.is_host:
+            top = await _end_session(self.session_id)
+            await self.channel_layer.group_send(self.group, {"type": "broadcast", "payload": {"type": "ENDED", "top": top}})
         else:
             await self._error("UNSUPPORTED")
 

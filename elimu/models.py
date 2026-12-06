@@ -411,6 +411,46 @@ class CompetencyRating(models.Model):
         return f"{self.learner_id} {self.competency} T{self.term} {self.year}: {self.level}"
 
 
+# ---------------------------------------------------------------- CBC rubrics
+class Rubric(models.Model):
+    """A teacher's scoring guide for one task and one class: a few criteria, each scored EE/ME/AE/BE per learner."""
+
+    tenant = models.ForeignKey(SchoolTenant, on_delete=models.CASCADE)
+    title = models.CharField(max_length=120)
+    subject = models.ForeignKey(Subject, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    grade = models.CharField(max_length=16, choices=GradeLevel.choices)
+    stream = models.CharField(max_length=32, default="East")
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.title} ({self.grade} {self.stream})"
+
+
+class RubricCriterion(models.Model):
+    rubric = models.ForeignKey(Rubric, on_delete=models.CASCADE, related_name="criteria")
+    order = models.PositiveSmallIntegerField()
+    text = models.CharField(max_length=200)
+
+    class Meta:
+        unique_together = ("rubric", "order")
+        ordering = ["order"]
+
+
+class RubricRating(models.Model):
+    criterion = models.ForeignKey(RubricCriterion, on_delete=models.CASCADE, related_name="ratings")
+    learner = models.ForeignKey(LearnerProfile, on_delete=models.CASCADE, related_name="rubric_ratings")
+    level = models.CharField(max_length=2, choices=CompetencyRating.Level.choices)
+    rated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = ("criterion", "learner")
+
+
 # ---------------------------------------------------------------- school fees (bursar)
 class FeeItem(models.Model):
     """One line of a grade's fee structure for a term: Tuition, Boarding, Transport, Lunch ...
@@ -682,6 +722,8 @@ class ClashSession(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     tenant = models.ForeignKey(SchoolTenant, on_delete=models.CASCADE)
     pin = models.CharField(max_length=6, unique=True)
+    title = models.CharField(max_length=80, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True, null=True)
     host = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     status = models.CharField(max_length=8, choices=Status.choices, default=Status.LOBBY)
     current_order = models.PositiveIntegerField(null=True, blank=True)

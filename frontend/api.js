@@ -296,6 +296,7 @@
     saveCart();
     updateCartBadges();
     renderLibraryCatalog();
+    document.dispatchEvent(new CustomEvent('elimu:catalog-updated'));
   }
 
   for (const name of ['addToCart', 'removeFromCart']) {
@@ -868,7 +869,8 @@
     pa.msg = mkEl('p', 'text-xs font-semibold text-slate-600', '');
     pa.report = mkEl('div', 'p-4 rounded-xl border border-slate-200 space-y-2 text-xs');
     pa.fees = mkEl('div', 'p-4 rounded-xl border border-slate-200 space-y-2 text-xs');
-    card.append(bar, pa.msg, pa.report, pa.fees); section.append(card); container.append(section);
+    pa.lib = mkEl('div', 'p-4 rounded-xl border border-slate-200 space-y-2 text-xs');
+    card.append(bar, pa.msg, pa.report, pa.fees, pa.lib); section.append(card); container.append(section);
     const nav = document.querySelector('nav.space-y-1');
     // a parent only needs this page, so the staff modules are hidden from them
     nav.querySelectorAll('.nav-btn').forEach((b) => { b.style.display = 'none'; });
@@ -887,6 +889,7 @@
     const r = await api.request('/api/v1/parent/children/');
     if (!r.ok) { pa.msg.textContent = errorText(r); return; }
     const kids = r.data.results || [];
+    pa.kids = kids;
     pa.kid.replaceChildren(...kids.map((k) => { const o = mkEl('option', '', `${k.full_name} · ${k.grade} ${k.stream}`); o.value = k.learner_id; return o; }));
     if (!kids.length) { pa.msg.textContent = 'No child is linked to your account yet. Please ask the school office to link your child.'; return; }
     await loadParent();
@@ -915,9 +918,10 @@
     }
 
     const F = pa.fees; F.replaceChildren(mkEl('p', 'text-sm font-extrabold text-slate-900', 'School fees'));
-    if (!fee.ok) { F.append(mkEl('p', 'text-slate-500', errorText(fee))); return; }
+    if (!fee.ok) { F.append(mkEl('p', 'text-slate-500', errorText(fee))); renderParentLibrary(); return; }
     const f = fee.data;
     if (!f.terms.length) F.append(mkEl('p', 'text-slate-500', 'No fees have been set for this year yet.'));
+    else { const owing = f.terms.reduce((a, x) => a + x.balance, 0); F.append(mkEl('p', 'text-sm font-extrabold ' + (owing > 0 ? 'text-rose-700' : 'text-emerald-700'), owing > 0 ? `Fee balance for ${new Date().getFullYear()}: ${kesP(owing)}` : `Fees for ${new Date().getFullYear()} are fully paid`)); }
     f.terms.forEach((t) => {
       const line = mkEl('div', 'flex flex-wrap justify-between gap-2 border-b border-slate-100 py-1');
       line.append(mkEl('span', 'font-bold text-slate-800', `Term ${t.term}`), mkEl('span', 'font-mono', `Charged ${kesP(t.charged)} · Paid ${kesP(t.paid)}`),
@@ -930,8 +934,28 @@
       f.payments.forEach((p) => F.append(mkEl('p', 'font-mono' + (p.reversed ? ' line-through text-slate-400' : ''), `${p.received_on} · ${p.source}${p.reference ? ' ' + p.reference : ''} · ${kesP(p.amount)}${p.reversed ? ' (reversed)' : ''}`)));
     }
     F.append(mkEl('p', 'text-[11px] text-slate-500 pt-2', 'Pay to the school\'s paybill or till and give the admission number as the account. The school will record it, and it will appear here.'));
+    renderParentLibrary();
   }
 
+  // the library resources written for the grade this parent's child is in (the store, narrowed to one grade)
+  function renderParentLibrary() {
+    if (!pa.lib || !pa.kids) return;
+    const kid = pa.kids.find((k) => k.learner_id === pa.kid.value);
+    pa.lib.replaceChildren();
+    if (!kid) return;
+    pa.lib.append(mkEl('p', 'text-sm font-extrabold text-slate-900', `Library for ${kid.grade}`));
+    const items = (state.libraryResources || []).filter((x) => x.grade === kid.grade);
+    if (!items.length) { pa.lib.append(mkEl('p', 'text-slate-500', `No library resources for ${kid.grade} yet.`)); return; }
+    items.forEach((x) => {
+      const row = mkEl('div', 'flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 py-2');
+      const info = mkEl('div', 'space-y-0.5'); info.append(mkEl('p', 'font-bold text-slate-800', x.title), mkEl('p', 'text-slate-500', [x.subject, x.category, x.pages ? `${x.pages} pages` : ''].filter(Boolean).join(' \u00B7 ')));
+      if (x.excerpt && !x.owned) info.append(mkEl('p', 'text-slate-600 italic', x.excerpt));
+      const b = mkEl('button', 'px-3 py-1.5 rounded-lg font-bold text-xs cursor-pointer border border-emerald-800 bg-emerald-800 text-white', x.owned ? 'Download' : `Buy for ${kesP(x.price)}`); b.type = 'button';
+      b.addEventListener('click', () => (x.owned ? window.downloadSignedResource(x.id) : window.buyNowResource(x.id)));
+      row.append(info, b); pa.lib.append(row);
+    });
+  }
+  document.addEventListener('elimu:catalog-updated', () => { if (pa.built) renderParentLibrary(); });
   document.addEventListener('elimu:signed-in', () => { initParent(); });
 
   // ---------------------------------------------------------------- principal: read-only view of everything in the school
@@ -1372,6 +1396,239 @@
   }
 
   document.addEventListener('elimu:signed-in', () => { initTeaching(); });
+
+  // ---------------------------------------------------------------- e-Clash live quizzes and CBC rubrics
+  const CL = '/api/v1/clash';
+  const cl = { built: false, tab: 'quiz', ws: null, timer: null, pin: null, host: false };
+  const LV_COL = { EE: ['#d1fae5', '#065f46'], ME: ['#dbeafe', '#1e40af'], AE: ['#fef3c7', '#92400e'], BE: ['#ffe4e6', '#9f1239'] };
+  const lvChip = (l) => { const s = mkEl('span', 'px-2 py-0.5 rounded font-bold text-[11px]', l || '—'); if (LV_COL[l]) { s.style.background = LV_COL[l][0]; s.style.color = LV_COL[l][1]; } return s; };
+
+  function buildClash() {
+    if (cl.built) return;
+    cl.built = true;
+    const sec = document.getElementById('mod-assessment');
+    const demo = sec.querySelector(':scope > .grid');
+    if (demo) demo.style.display = 'none';                       // the old demo arena had a made-up PIN and leaderboard
+    const card = mkEl('div', 'bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4');
+    card.append(mkEl('h1', 'text-lg sm:text-xl font-extrabold text-slate-900', 'e-Clash and Rubrics'),
+      mkEl('p', 'text-xs text-slate-500', 'Live quizzes scored by the server (faster correct answers earn more points), and CBC rubrics scored EE, ME, AE or BE.'));
+    cl.bar = mkEl('div', 'flex flex-wrap items-center gap-2'); cl.tabs = {};
+    [['quiz', 'Quizzes'], ['rubric', 'Rubrics']].forEach(([k, n]) => { const b = mkEl('button', 'px-4 py-2 rounded-xl font-bold text-xs cursor-pointer border', n); b.type = 'button'; b.addEventListener('click', () => showClashTab(k)); cl.tabs[k] = b; cl.bar.append(b); });
+    cl.body = mkEl('div', 'space-y-3');
+    card.append(cl.bar, cl.body); sec.prepend(card);
+  }
+
+  function initClash() {
+    if (!api.tenantId || !['LEARNER', 'TEACHER', 'HOD', 'PRINCIPAL'].includes(api.role)) return;
+    buildClash();
+    cl.staff = api.role !== 'LEARNER';
+    cl.tabs.rubric.style.display = cl.staff ? '' : 'none';
+    showClashTab('quiz');
+  }
+
+  function showClashTab(k) {
+    closeClashSocket();
+    cl.tab = k;
+    Object.entries(cl.tabs).forEach(([n, b]) => { b.style.cssText = (n === 'rubric' && !cl.staff ? 'display:none;' : '') + (n === k ? 'background:#065f46;color:#fff;border-color:#065f46' : 'background:#fff;color:#334155;border-color:#cbd5e1'); });
+    (k === 'quiz' ? loadQuizHome : loadRubrics)();
+  }
+
+  function closeClashSocket() {
+    if (cl.timer) { clearInterval(cl.timer); cl.timer = null; }
+    if (cl.ws) { try { cl.ws.onclose = null; cl.ws.close(); } catch (e) { /* already closed */ } cl.ws = null; }
+  }
+
+  // ---- quizzes: home (join box, my quizzes)
+  async function loadQuizHome() {
+    const join = mkEl('div', 'p-3 rounded-xl border border-slate-200 flex flex-wrap items-center gap-2');
+    const pin = mkInput('text', MFIELD + ' w-32 font-mono tracking-widest', { placeholder: '6-digit PIN', maxLength: 6, inputMode: 'numeric' });
+    const go = tBtn('Join quiz', async () => {
+      if (!/^\d{6}$/.test(pin.value.trim())) { showToast('Type the 6-digit PIN.', 'danger'); return; }
+      const r = await api.request(`${CL}/join/${pin.value.trim()}/`);
+      if (!r.ok) { showToast(errorText(r), 'danger'); return; }
+      openArena(r.data);
+    }, 'solid');
+    join.append(mkEl('span', 'text-xs font-bold text-slate-700', 'Have a PIN?'), pin, go);
+    cl.body.replaceChildren(join);
+    if (!cl.staff) { cl.body.append(mkEl('p', 'text-xs text-slate-500', 'Your teacher gives you the PIN when the quiz starts.')); return; }
+    const head = mkEl('div', 'flex items-center gap-2'); head.append(tBtn('+ New quiz', openQuizBuilder, 'solid'));
+    const list = mkEl('div', 'space-y-2', ''); list.append(mkEl('p', 'text-xs text-slate-500', 'Loading...'));
+    cl.body.append(head, list);
+    const r = await api.request(`${CL}/sessions/`);
+    if (!r.ok) { list.replaceChildren(mkEl('p', 'text-xs text-rose-700', errorText(r))); return; }
+    const rows = r.data.results || [];
+    list.replaceChildren(...(rows.length ? rows.map(quizCard) : [mkEl('p', 'text-xs text-slate-500', 'No quizzes yet. Make one, then share its PIN with your class.')]));
+  }
+
+  function quizCard(s) {
+    const c = mkEl('div', 'p-3 rounded-xl border border-slate-200 text-xs space-y-1.5');
+    const top = mkEl('div', 'flex flex-wrap items-center gap-2');
+    top.append(mkEl('span', 'font-extrabold text-slate-900 text-sm', s.title || 'Quiz'), mkEl('span', 'font-mono font-bold text-emerald-800', `PIN ${s.pin}`), mkEl('span', 'text-slate-500', `${s.questions} questions · ${s.status.toLowerCase()}`));
+    const acts = mkEl('div', 'flex flex-wrap gap-1.5');
+    if (s.status !== 'ENDED') acts.append(tBtn('Host', () => openArena({ pin: s.pin, title: s.title, status: s.status, is_host: true }), 'solid'), tBtn('End', async () => { if (!confirm('End this quiz? Nobody can join after this.')) return; const r = await api.request(`${CL}/sessions/${s.pin}/end/`, { json: {} }); if (r.ok) loadQuizHome(); else showToast(errorText(r), 'danger'); }));
+    acts.append(tBtn('Results', () => openResults(s.pin, true)), tBtn('Delete', async () => { if (!confirm('Delete this quiz?')) return; const r = await api.request(`${CL}/sessions/${s.pin}/`, { method: 'DELETE' }); if (r.ok) loadQuizHome(); else showToast(errorText(r), 'danger'); }, 'danger'));
+    c.append(top, acts); return c;
+  }
+
+  // ---- quiz builder
+  function openQuizBuilder() {
+    const title = mkInput('text', MFIELD + ' w-full', { placeholder: 'Quiz name, e.g. Fractions revision', maxLength: 80 });
+    const qbox = mkEl('div', 'space-y-3'); const blocks = [];
+    const addQ = () => {
+      const b = mkEl('div', 'p-3 rounded-xl border border-slate-200 space-y-2');
+      const text = mkInput('text', MFIELD + ' w-full', { placeholder: `Question ${blocks.length + 1}`, maxLength: 300 });
+      const secs = mkInput('number', MFIELD + ' w-20', { min: 5, max: 60, value: 20 });
+      const name = 'correct-' + Math.random().toString(36).slice(2);
+      const opts = [];
+      for (let i = 0; i < 4; i++) {
+        const row = mkEl('label', 'flex items-center gap-2'); const rad = mkInput('radio', '', { name, checked: i === 0 }); const t = mkInput('text', MFIELD + ' flex-1', { placeholder: `Option ${i + 1}${i === 0 ? ' (tick the correct one)' : ''}`, maxLength: 100 });
+        row.append(rad, t); b.append(row); opts.push({ rad, t, row });
+      }
+      const foot = mkEl('div', 'flex items-center gap-2 text-xs text-slate-600'); foot.append('Seconds to answer:', secs);
+      b.prepend(text); b.append(foot); qbox.append(b); blocks.push({ text, secs, opts });
+    };
+    addQ();
+    const msg = mkEl('p', 'text-xs text-rose-700 font-semibold');
+    const save = tBtn('Make quiz', async () => {
+      const questions = [];
+      for (const [i, q] of blocks.entries()) {
+        const used = q.opts.filter((o) => o.t.value.trim());
+        const idx = used.findIndex((o) => o.rad.checked);
+        if (used.length < 2 || idx < 0) { msg.textContent = `Question ${i + 1}: write at least two options and tick the correct one.`; return; }
+        questions.push({ text: q.text.value.trim(), options: used.map((o) => o.t.value.trim()), correct_index: idx, time_limit_s: parseInt(q.secs.value, 10) || 20 });
+      }
+      const r = await api.request(`${CL}/sessions/`, { json: { title: title.value.trim(), questions } });
+      if (!r.ok) { msg.textContent = errorText(r); return; }
+      showToast(`Quiz ready. PIN ${r.data.pin}`, 'success'); loadQuizHome();
+    }, 'solid');
+    cl.body.replaceChildren(mkEl('h2', 'text-sm font-extrabold text-slate-900', 'New quiz'), title, qbox,
+      (() => { const r = mkEl('div', 'flex flex-wrap gap-2'); r.append(tBtn('+ Add question', addQ), save, tBtn('Cancel', loadQuizHome)); return r; })(), msg);
+  }
+
+  // ---- live arena (host and players share it; the server decides who is the host)
+  function openArena(info) {
+    closeClashSocket();
+    cl.pin = info.pin; cl.host = !!info.is_host; cl.qCount = info.questions || 0; cl.next = 1; cl.answered = 0;
+    const status = mkEl('p', 'text-xs font-bold text-slate-700', 'Connecting...');
+    const qText = mkEl('p', 'text-base font-extrabold text-slate-900');
+    const clock = mkEl('p', 'font-mono font-bold text-amber-700 text-sm');
+    const opts = mkEl('div', 'grid grid-cols-1 sm:grid-cols-2 gap-2');
+    const fb = mkEl('p', 'text-xs font-bold');
+    const board = mkEl('div', 'space-y-1 text-xs');
+    const ctl = mkEl('div', 'flex flex-wrap gap-2');
+    const head = mkEl('div', 'flex flex-wrap items-center gap-2');
+    head.append(mkEl('span', 'font-extrabold text-slate-900 text-sm', info.title || 'Quiz'), mkEl('span', 'font-mono font-bold text-emerald-800', `PIN ${info.pin}`), tBtn('Leave', () => showClashTab('quiz')));
+    cl.body.replaceChildren(head, status, ctl, qText, clock, opts, fb, mkEl('p', 'text-xs font-bold uppercase text-slate-500', 'Leaderboard'), board);
+    const drawBoard = (top) => board.replaceChildren(...(top.length ? top : [{ rank: '', name: 'No scores yet', points: '' }]).map((t) => { const r = mkEl('div', 'flex justify-between px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200'); r.append(mkEl('span', 'font-bold', `${t.rank} ${t.name}`), mkEl('span', 'font-mono', `${t.points}`)); return r; }));
+    drawBoard([]);
+    const send = (o) => { if (cl.ws && cl.ws.readyState === 1) cl.ws.send(JSON.stringify(o)); };
+    const lock = (on) => opts.querySelectorAll('button').forEach((b) => { b.disabled = on; b.style.opacity = on ? '.5' : '1'; });
+    const stopClock = () => { if (cl.timer) { clearInterval(cl.timer); cl.timer = null; } clock.textContent = ''; };
+    if (cl.host) {
+      const startBtn = tBtn(`Start question 1`, () => { send({ type: 'START_QUESTION', order: cl.next }); }, 'solid');
+      ctl.append(startBtn, tBtn('Show leaderboard', () => send({ type: 'SHOW_LEADERBOARD' })), tBtn('End quiz', () => { if (confirm('End the quiz for everyone?')) send({ type: 'END_SESSION' }); }, 'danger'));
+      cl.startBtn = startBtn;
+    }
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    const ws = new WebSocket(`${proto}://${location.host}/ws/clash/${info.pin}/`);
+    cl.ws = ws;
+    ws.onopen = () => { status.textContent = cl.host ? 'You are hosting. Share the PIN, then start question 1.' : 'Joined. Waiting for the teacher to start...'; };
+    ws.onclose = (e) => { stopClock(); status.textContent = e.code === 4403 ? 'You cannot join this quiz (it may have ended).' : e.code === 4429 ? 'Too many connections. Close other quiz tabs.' : 'Disconnected.'; lock(true); };
+    ws.onmessage = (ev) => {
+      let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+      if (m.type === 'QUESTION') {
+        fb.textContent = ''; qText.textContent = `Q${m.order}. ${m.text}`; status.textContent = cl.host ? `Question ${m.order} is live.` : 'Answer now: faster correct answers score more.';
+        opts.replaceChildren(...m.options.map((o, i) => { const b = mkEl('button', 'p-3 rounded-xl border border-slate-300 hover:bg-amber-100 font-bold text-left text-xs cursor-pointer', o); b.type = 'button'; b.addEventListener('click', () => { send({ type: 'SUBMIT_ANSWER', choice: i }); lock(true); }); return b; }));
+        if (cl.host) { lock(true); cl.next = m.order + 1; cl.startBtn.textContent = cl.next <= cl.qCount || !cl.qCount ? `Start question ${cl.next}` : 'No more questions'; }
+        stopClock(); let left = m.time_limit_s; clock.textContent = `${left}s`;
+        cl.timer = setInterval(() => { left -= 1; clock.textContent = left > 0 ? `${left}s` : 'Time is up'; if (left <= 0) { stopClock(); lock(true); clock.textContent = 'Time is up'; } }, 1000);
+      } else if (m.type === 'ANSWER_RESULT') {
+        fb.textContent = m.correct ? `Correct! +${m.points} points` : 'Not this time. 0 points'; fb.style.color = m.correct ? '#047857' : '#be123c';
+      } else if (m.type === 'POINTS') {
+        if (cl.host) { cl.answered += 1; status.textContent = `${cl.answered} answers so far (latest: ${m.learner}).`; }
+      } else if (m.type === 'LEADERBOARD') { drawBoard(m.top || []); }
+      else if (m.type === 'ENDED') { stopClock(); lock(true); drawBoard(m.top || []); status.textContent = 'The quiz has ended. Final scores below.'; qText.textContent = ''; opts.replaceChildren(); ctl.replaceChildren(tBtn(cl.host ? 'Full results' : 'See my result', () => openResults(info.pin, cl.host), 'solid')); }
+      else if (m.type === 'ERROR') { const t = { TIME_UP: 'Too late for that question.', ALREADY_ANSWERED: 'You already answered.', NO_ACTIVE_QUESTION: 'No question is open right now.', RATE_LIMITED: 'Slow down a little.', NO_SUCH_QUESTION: 'There is no such question.' }; fb.textContent = t[m.code] || 'Something went wrong.'; fb.style.color = '#be123c'; }
+    };
+  }
+
+  async function openResults(pin, isHost) {
+    closeClashSocket();
+    cl.body.replaceChildren(mkEl('p', 'text-xs text-slate-500', 'Loading...'));
+    const r = await api.request(`${CL}/results/${pin}/`);
+    const back = tBtn('Back', () => showClashTab('quiz'));
+    if (!r.ok) { cl.body.replaceChildren(back, mkEl('p', 'text-xs text-rose-700', errorText(r))); return; }
+    const d = r.data;
+    const t = mkEl('div', 'space-y-1 text-xs');
+    (d.results || []).forEach((x) => { const row = mkEl('div', 'flex justify-between px-3 py-1.5 rounded-lg border ' + (x.you ? 'bg-amber-50 border-amber-300' : 'bg-slate-50 border-slate-200')); row.append(mkEl('span', 'font-bold', `${x.rank}. ${x.name}${x.you ? ' (you)' : ''}`), mkEl('span', 'font-mono', `${x.points} pts · ${x.correct}/${x.answered} right`)); t.append(row); });
+    const parts = [back, mkEl('h2', 'text-sm font-extrabold text-slate-900', `${d.title || 'Quiz'}: results (${d.players} players)`)];
+    if (d.me && !(d.results || []).some((x) => x.you)) parts.push(mkEl('p', 'text-xs font-bold text-amber-800', `You are number ${d.me.rank} with ${d.me.points} points.`));
+    parts.push(t.children.length ? t : mkEl('p', 'text-xs text-slate-500', 'Nobody has scored yet.'));
+    if (d.per_question) { parts.push(mkEl('h3', 'text-xs font-extrabold text-slate-700 pt-2', 'How each question went')); d.per_question.forEach((q) => parts.push(mkEl('p', 'text-xs text-slate-700', `Q${q.order}. ${q.text}: ${q.correct} of ${q.answered} correct`))); }
+    cl.body.replaceChildren(...parts);
+  }
+
+  // ---- rubrics
+  const RB = '/api/v1/rubrics';
+  async function loadRubrics() {
+    cl.body.replaceChildren(mkEl('p', 'text-xs text-slate-500', 'Loading...'));
+    const r = await api.request(`${RB}/`);
+    if (!r.ok) { cl.body.replaceChildren(mkEl('p', 'text-xs text-rose-700', errorText(r))); return; }
+    cl.rb = r.data;
+    const head = mkEl('div', 'flex items-center gap-2'); head.append(tBtn('+ New rubric', openRubricBuilder, 'solid'));
+    const cards = (r.data.results || []).map((x) => {
+      const c = mkEl('div', 'p-3 rounded-xl border border-slate-200 text-xs space-y-1.5'); const acts = mkEl('div', 'flex gap-1.5');
+      acts.append(tBtn('Score learners', () => openRubricScoring(x.id), 'solid'), tBtn('Delete', async () => { if (!confirm('Delete this rubric?')) return; const d = await api.request(`${RB}/${x.id}/`, { method: 'DELETE' }); if (d.ok) loadRubrics(); else showToast(errorText(d), 'danger'); }, 'danger'));
+      c.append(mkEl('p', 'font-extrabold text-slate-900 text-sm', x.title), mkEl('p', 'text-slate-600', `${x.grade} ${x.stream}${x.subject ? ' · ' + x.subject : ''} · ${x.criteria} criteria`), acts); return c;
+    });
+    cl.body.replaceChildren(head, ...(cards.length ? cards : [mkEl('p', 'text-xs text-slate-500', 'No rubrics yet. A rubric lists what you are looking for, then you score each learner EE, ME, AE or BE on each point.')]));
+  }
+
+  function openRubricBuilder() {
+    const o = cl.rb;
+    const title = mkInput('text', MFIELD + ' w-full', { placeholder: 'Task name, e.g. Science fair project', maxLength: 120 });
+    const cls = mkEl('select', MFIELD); (o.classes || []).forEach((c, i) => { const p = document.createElement('option'); p.value = i; p.textContent = `${c.grade} ${c.stream}`; cls.append(p); });
+    const sub = mkEl('select', MFIELD); const none = document.createElement('option'); none.value = ''; none.textContent = 'No subject'; sub.append(none); (o.subjects || []).forEach((s) => { const p = document.createElement('option'); p.value = s; p.textContent = s; sub.append(p); });
+    const crit = mkEl('textarea', MFIELD + ' w-full h-32', ''); crit.placeholder = 'One criterion per line, e.g.\nPlans the investigation\nCollects and records data\nExplains the findings'; crit.maxLength = 1600;
+    const msg = mkEl('p', 'text-xs text-rose-700 font-semibold');
+    const save = tBtn('Save rubric', async () => {
+      const c = (o.classes || [])[cls.value]; if (!c) { msg.textContent = 'You have no class yet. Ask the principal to assign you one.'; return; }
+      const criteria = crit.value.split('\n').map((x) => x.trim()).filter(Boolean);
+      const r = await api.request(`${RB}/`, { json: { title: title.value.trim(), grade: c.grade, stream: c.stream, subject: sub.value, criteria } });
+      if (!r.ok) { msg.textContent = errorText(r); return; } openRubricScoring(r.data.id);
+    }, 'solid');
+    const r1 = mkEl('div', 'flex flex-wrap gap-2'); r1.append(cls, sub);
+    const r2 = mkEl('div', 'flex gap-2'); r2.append(save, tBtn('Cancel', loadRubrics));
+    cl.body.replaceChildren(mkEl('h2', 'text-sm font-extrabold text-slate-900', 'New rubric'), title, r1, crit, r2, msg);
+  }
+
+  async function openRubricScoring(id) {
+    cl.body.replaceChildren(mkEl('p', 'text-xs text-slate-500', 'Loading...'));
+    const r = await api.request(`${RB}/${id}/`);
+    if (!r.ok) { cl.body.replaceChildren(mkEl('p', 'text-xs text-rose-700', errorText(r))); return; }
+    const d = r.data; const crit = d.criteria_list; const sels = new Map();
+    const overall = (vals) => { const P = { EE: 4, ME: 3, AE: 2, BE: 1 }; const p = vals.filter((v) => P[v]).map((v) => P[v]); if (!p.length) return null; const m = p.reduce((a, b) => a + b, 0) / p.length; return m >= 3.5 ? 'EE' : m >= 2.5 ? 'ME' : m >= 1.5 ? 'AE' : 'BE'; };
+    const table = mkEl('table', 'w-full text-xs'); const thead = mkEl('tr', 'text-left text-slate-500'); thead.append(mkEl('th', 'py-1 pr-2', 'Learner'));
+    crit.forEach((c) => thead.append(mkEl('th', 'py-1 px-1', c.text))); thead.append(mkEl('th', 'py-1 px-1', 'Overall')); table.append(thead);
+    d.rows.forEach((row) => {
+      const tr = mkEl('tr', 'border-t border-slate-100'); const sc = []; const ov = mkEl('td', 'py-1 px-1');
+      const refresh = () => ov.replaceChildren(lvChip(overall(sc.map((s) => s.value))));
+      tr.append(mkEl('td', 'py-1 pr-2 font-bold', row.full_name));
+      crit.forEach((c) => { const s = mkEl('select', MFIELD + ' py-1'); ['', 'EE', 'ME', 'AE', 'BE'].forEach((v) => { const p = document.createElement('option'); p.value = v; p.textContent = v || '—'; s.append(p); }); s.value = row.ratings[String(c.id)] || ''; s.addEventListener('change', refresh); sc.push(s); const td = mkEl('td', 'py-1 px-1'); td.append(s); tr.append(td); });
+      tr.append(ov); refresh(); sels.set(row.learner_id, { sc }); table.append(tr);
+    });
+    const msg = mkEl('p', 'text-xs font-semibold');
+    const save = tBtn('Save scores', async () => {
+      const entries = [...sels.entries()].map(([lid, o]) => ({ learner_id: lid, ratings: Object.fromEntries(crit.map((c, i) => [String(c.id), o.sc[i].value])) }));
+      const x = await api.request(`${RB}/${id}/`, { json: { entries } });
+      msg.style.color = x.ok ? '#047857' : '#be123c'; msg.textContent = x.ok ? `Saved (${x.data.saved} scores, ${x.data.cleared} cleared).` : errorText(x);
+    }, 'solid');
+    const wrap = mkEl('div', 'overflow-x-auto'); wrap.append(table);
+    cl.body.replaceChildren(tBtn('Back', loadRubrics), mkEl('h2', 'text-sm font-extrabold text-slate-900', `${d.title} · ${d.grade} ${d.stream}`),
+      d.rows.length ? wrap : mkEl('p', 'text-xs text-slate-500', 'No learners in this class yet.'), save, msg);
+  }
+
+  document.addEventListener('elimu:signed-in', () => { initClash(); });
 
   // ---------------------------------------------------------------- e-Admin: school fees for the bursar and principal
   const GRADES = ['PP1', 'PP2', 'Grade 1', 'Grade 2', 'Grade 3', 'Grade 4', 'Grade 5', 'Grade 6', 'Grade 7', 'Grade 8', 'Grade 9', 'Grade 10', 'Grade 11', 'Grade 12'];
