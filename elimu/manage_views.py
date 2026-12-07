@@ -13,7 +13,7 @@ from rest_framework.views import APIView
 
 from .attendance_views import GRADE_ORDER, STREAM_RE
 from .audit import log_event
-from .models import ClassAssignment, GradeLevel, LearnerProfile, ParentLink, Subject, SubjectAssignment, TenantMembership
+from .models import ClassAssignment, GradeLevel, LearnerLink, LearnerProfile, ParentLink, PasswordFlag, Subject, SubjectAssignment, TenantMembership
 from .principal_views import IsPrincipal
 
 User = get_user_model()
@@ -88,6 +88,10 @@ class ManageSetupView(APIView):
             "accounts": [{"username": p.user.username, "name": nm(p.user), "role": p.role, "role_name": p.get_role_display(), "active": p.is_active,
                           "last_login": p.user.last_login.isoformat() if p.user.last_login else None,
                           "children": links.get(p.user_id, []) if p.role == R.PARENT else []} for p in people if p.role != R.LEARNER],
+            "learner_accounts": [{"username": k.user.username, "name": k.learner.full_name, "admission_number": k.learner.admission_number,
+                                  "grade": k.learner.grade, "stream": k.learner.stream,
+                                  "active": TenantMembership.objects.filter(tenant_id=tid, user=k.user, is_active=True).exists()}
+                                 for k in LearnerLink.objects.filter(tenant_id=tid).select_related("user", "learner").order_by("learner__grade", "learner__stream", "learner__full_name")[:300]],
             "creatable_roles": [{"value": r.value, "name": r.label} for r in (R.TEACHER, R.HOD, R.BURSAR, R.ADMISSIONS_OFFICER, R.PARENT)],
         })
 
@@ -115,6 +119,7 @@ class ManageUserView(APIView):
             with transaction.atomic():
                 user = User.objects.create_user(username=username, password=pw, first_name=first, last_name=last)
                 TenantMembership.objects.create(user=user, tenant_id=tid, role=role)
+                PasswordFlag.objects.update_or_create(user=user, defaults={"must_change": True})
         except IntegrityError:
             raise ValidationError({"username": "That username is taken. Choose another."})
         log_event(action="USER_CREATED", object_type="User", object_id=username, request=request, tenant_id=tid, metadata={"role": role})
@@ -142,6 +147,7 @@ class ManageUserActionView(APIView):
             pw = temp_password()
             mem.user.set_password(pw)
             mem.user.save(update_fields=["password"])
+            PasswordFlag.objects.update_or_create(user=mem.user, defaults={"must_change": True})
             log_event(action="PASSWORD_RESET_BY_PRINCIPAL", object_type="User", object_id=username, request=request, tenant_id=tid, metadata={})
             return Response({"username": username, "temporary_password": pw})
         if action in ("deactivate", "activate"):
@@ -261,3 +267,36 @@ class ManageParentLinkView(APIView):
                   metadata={"parent": link.user.username})
         link.delete()
         return Response(status=204)
+
+
+class ManageLearnerAccountView(APIView):
+    """Give a learner their own login, tied to their learner record. Reset and switch-off use the ordinary account actions."""
+    permission_classes = [IsPrincipal]
+    throttle_scope = "analytics"
+
+    def post(self, request):
+        tid = request.active_membership.tenant_id
+        adm = str(request.data.get("admission_number", "")).strip()
+        learner = LearnerProfile.objects.filter(tenant_id=tid, admission_number=adm).first()
+        if learner is None:
+            raise ValidationError({"admission_number": "No learner with that admission number in your school."})
+        if LearnerLink.objects.filter(learner=learner).exists():
+            raise ValidationError({"admission_number": "This learner already has a login."})
+        username = str(request.data.get("username", "")).strip().lower() or adm.lower()
+        if not USERNAME_RE.match(username):
+            raise ValidationError({"username": "Use 3 to 30 lowercase letters, numbers, dots, dashes or underscores."})
+        if User.objects.filter(username__iexact=username).exists():
+            raise ValidationError({"username": "That username is taken. Choose another."})
+        parts = learner.full_name.split()
+        first, last = (parts[0] if parts else "")[:150], " ".join(parts[1:])[:150]
+        pw = temp_password()
+        try:
+            with transaction.atomic():
+                user = User.objects.create_user(username=username, password=pw, first_name=first, last_name=last)
+                TenantMembership.objects.create(user=user, tenant_id=tid, role=R.LEARNER)
+                LearnerLink.objects.create(tenant_id=tid, user=user, learner=learner)
+                PasswordFlag.objects.update_or_create(user=user, defaults={"must_change": True})
+        except IntegrityError:
+            raise ValidationError({"username": "That username is taken. Choose another."})
+        log_event(action="LEARNER_LOGIN_CREATED", object_type="LearnerProfile", object_id=learner.admission_number, request=request, tenant_id=tid, metadata={})
+        return Response({"username": username, "temporary_password": pw}, status=201)

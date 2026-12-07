@@ -11,7 +11,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from .audit import log_event
 from .malware import MalwareFound, ScanUnavailable, scan_upload
 from .models import (
-    AdmissionApplication, Assessment, AttendanceRecord, AuditLog, ClassAssignment, CompetencyRating, FeeItem, FeeOptIn, FeePayment, Mark, ParentLink, TeachingDocument, Rubric, ClashSession, Subject, SubjectAssignment, LearnerProfile, PaymentIntent, SmsOutbox, Resource, ResourceEntitlement,
+    AdmissionApplication, Assessment, AttendanceRecord, AuditLog, ClassAssignment, CompetencyRating, FeeItem, FeeOptIn, FeePayment, Mark, ParentLink, TeachingDocument, Rubric, ClashSession, Notice, TimetableSlot, PeriodTime, LearnerLink, Subject, SubjectAssignment, LearnerProfile, PaymentIntent, SmsOutbox, Resource, ResourceEntitlement,
     SchoolTenant, SubscriptionPayment, TenantMembership,
 )
 from .securepaths import resolve_under
@@ -308,6 +308,28 @@ class TeachingDocumentAdmin(ReadOnlyAdmin):
 
 
 # the platform console (all schools at a glance) lives on the admin site at <ADMIN_URL>platform/
+@admin.register(TimetableSlot)
+class TimetableSlotAdmin(ReadOnlyAdmin):
+    list_display = ("grade", "stream", "day", "period", "subject", "teacher", "tenant")
+    list_filter = ("tenant", "grade", "day")
+
+
+@admin.register(PeriodTime)
+class PeriodTimeAdmin(ReadOnlyAdmin):
+    list_display = ("tenant", "period", "start", "end")
+
+
+@admin.register(LearnerLink)
+class LearnerLinkAdmin(ReadOnlyAdmin):
+    list_display = ("user", "learner", "tenant")
+
+
+@admin.register(Notice)
+class NoticeAdmin(ReadOnlyAdmin):
+    list_display = ("title", "grade", "posted_by", "tenant", "created_at")
+    list_filter = ("tenant",)
+
+
 @admin.register(Rubric)
 class RubricAdmin(ReadOnlyAdmin):
     list_display = ("title", "grade", "stream", "created_by", "tenant", "created_at")

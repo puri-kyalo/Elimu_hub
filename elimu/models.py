@@ -300,6 +300,7 @@ class SmsOutbox(models.Model):
     learner = models.ForeignKey(LearnerProfile, null=True, on_delete=models.SET_NULL, related_name="sms")
     date = models.DateField()
     kind = models.CharField(max_length=12, default="ABSENT")
+    notice = models.ForeignKey("Notice", null=True, blank=True, on_delete=models.SET_NULL, related_name="sms")
     msisdn = EncryptedCharField()
     message = models.CharField(max_length=320)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
@@ -310,7 +311,10 @@ class SmsOutbox(models.Model):
     sent_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
-        unique_together = ("learner", "date", "kind")
+        constraints = [
+            models.UniqueConstraint(fields=["learner", "date", "kind"], condition=models.Q(notice__isnull=True), name="sms_one_alert_per_day"),
+            models.UniqueConstraint(fields=["notice", "learner"], condition=models.Q(notice__isnull=False), name="sms_one_per_learner_per_notice"),
+        ]
         indexes = [models.Index(fields=["status", "created_at"])]
 
 
@@ -409,6 +413,86 @@ class CompetencyRating(models.Model):
 
     def __str__(self):
         return f"{self.learner_id} {self.competency} T{self.term} {self.year}: {self.level}"
+
+
+# ---------------------------------------------------------------- master timetable
+class TimetableSlot(models.Model):
+    """One lesson: a class, a day, a period, a subject and the teacher taking it."""
+
+    tenant = models.ForeignKey(SchoolTenant, on_delete=models.CASCADE)
+    grade = models.CharField(max_length=16, choices=GradeLevel.choices)
+    stream = models.CharField(max_length=32, default="East")
+    day = models.PositiveSmallIntegerField()      # 1 Monday ... 5 Friday
+    period = models.PositiveSmallIntegerField()   # 1 ... 10
+    subject = models.ForeignKey(Subject, on_delete=models.CASCADE, related_name="+")
+    teacher = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["tenant", "grade", "stream", "day", "period"], name="timetable_one_lesson_per_class_period"),
+            models.UniqueConstraint(fields=["tenant", "teacher", "day", "period"], name="timetable_teacher_one_place_per_period"),
+        ]
+        ordering = ["day", "period"]
+
+
+class PeriodTime(models.Model):
+    """School-wide clock times for a period, e.g. period 1 is 08:00 to 08:40."""
+
+    tenant = models.ForeignKey(SchoolTenant, on_delete=models.CASCADE)
+    period = models.PositiveSmallIntegerField()
+    start = models.TimeField()
+    end = models.TimeField()
+
+    class Meta:
+        unique_together = ("tenant", "period")
+        ordering = ["period"]
+
+
+class LearnerLink(models.Model):
+    """Ties a learner's own login to their learner record, so they see their class's timetable and notices."""
+
+    tenant = models.ForeignKey(SchoolTenant, on_delete=models.CASCADE)
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="learner_link")
+    learner = models.OneToOneField(LearnerProfile, on_delete=models.CASCADE, related_name="login_link")
+
+    def clean(self):
+        if self.learner_id and self.tenant_id and self.learner.tenant_id != self.tenant_id:
+            raise ValidationError("This learner belongs to a different school.")
+        if self.user_id and self.tenant_id and not TenantMembership.objects.filter(
+                user_id=self.user_id, tenant_id=self.tenant_id, role=TenantMembership.Role.LEARNER, is_active=True).exists():
+            raise ValidationError("This user needs an active Learner membership in the school first.")
+
+
+# ---------------------------------------------------------------- notices and circulars
+class Notice(models.Model):
+    """A message from the principal to parents: the whole school, or one grade. Optionally also sent by SMS."""
+
+    tenant = models.ForeignKey(SchoolTenant, on_delete=models.CASCADE)
+    title = models.CharField(max_length=120)
+    body = models.TextField(max_length=2000)
+    body_sw = models.TextField(max_length=2000, blank=True, default="")
+    grade = models.CharField(max_length=16, choices=GradeLevel.choices, blank=True, default="")  # blank = whole school
+    event_date = models.DateField(null=True, blank=True)
+    posted_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["tenant", "-created_at"])]
+
+    def __str__(self):
+        return self.title
+
+
+# ---------------------------------------------------------------- first sign-in password change
+class PasswordFlag(models.Model):
+    """Present and must_change=True while a person still holds a temporary password issued by the principal."""
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="password_flag")
+    must_change = models.BooleanField(default=True)
+    updated_at = models.DateTimeField(auto_now=True)
 
 
 # ---------------------------------------------------------------- CBC rubrics

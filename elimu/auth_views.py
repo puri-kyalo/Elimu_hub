@@ -1,6 +1,8 @@
 """Session login with lockout (django-axes) and TOTP two-factor for privileged roles. No long-lived tokens."""
 from django.conf import settings
-from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -11,7 +13,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .audit import log_event
-from .models import TenantMembership
+from .models import PasswordFlag, TenantMembership
 
 
 def needs_two_factor(user) -> bool:
@@ -125,6 +127,7 @@ class MeView(APIView):
         return Response({
             "username": request.user.get_username(),
             "otp_verified": bool(verified and verified()),
+            "must_change_password": PasswordFlag.objects.filter(user=request.user, must_change=True).exists(),
             "memberships": [
                 {
                     "tenant_id": str(m.tenant_id), "tenant_name": m.tenant.name, "role": m.role,
@@ -135,3 +138,29 @@ class MeView(APIView):
                 for m in memberships
             ],
         })
+
+
+class PasswordChangeView(APIView):
+    """Replace your own password. Needs the current one, so a phone left signed in cannot be used to lock the owner out."""
+
+    permission_classes = [IsAuthenticated]
+    throttle_scope = "login"
+
+    def post(self, request):
+        current = str(request.data.get("current_password", ""))[:256]
+        new = str(request.data.get("new_password", ""))[:256]
+        if not request.user.check_password(current):
+            log_event(action="PASSWORD_CHANGE_FAILED", object_type="User", request=request)
+            return Response({"detail": "Your current password is not right."}, status=400)
+        if new == current:
+            return Response({"detail": "Choose a password different from the current one."}, status=400)
+        try:
+            validate_password(new, request.user)
+        except DjangoValidationError as e:
+            return Response({"detail": " ".join(e.messages)}, status=400)
+        request.user.set_password(new)
+        request.user.save(update_fields=["password"])
+        PasswordFlag.objects.filter(user=request.user).update(must_change=False)
+        update_session_auth_hash(request._request, request.user)  # this device stays signed in; other sessions end
+        log_event(action="PASSWORD_CHANGED", object_type="User", request=request)
+        return Response({"detail": "Password changed."})

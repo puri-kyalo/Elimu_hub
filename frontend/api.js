@@ -78,10 +78,41 @@
     overlay.style.display = 'flex';
   }
 
+  // ---------------------------------------------------------------- change password (forced after a temporary one, or chosen)
+  function showChangePassword(forced, done) {
+    const cur = el('input', { type: 'password', autocomplete: 'current-password', style: FIELD });
+    const n1 = el('input', { type: 'password', autocomplete: 'new-password', style: FIELD });
+    const n2 = el('input', { type: 'password', autocomplete: 'new-password', style: FIELD });
+    const note = el('p', { role: 'alert', style: 'min-height:20px;margin:0 0 10px;font:600 13px system-ui,sans-serif;color:#b91c1c;' });
+    const go = el('button', { type: 'submit', style: 'width:100%;padding:12px;border:0;border-radius:10px;background:#065f46;color:#fff;font:700 15px system-ui,sans-serif;cursor:pointer;' }, 'Save new password');
+    const close = () => ov.remove();
+    const f = el('form', { novalidate: '', style: 'background:#fff;border-radius:18px;padding:28px;width:min(92vw,380px);box-shadow:0 20px 60px rgba(0,0,0,.35);' },
+      el('h1', { style: 'margin:0 0 4px;font:800 22px system-ui,sans-serif;color:#064e3b;' }, forced ? 'Choose your own password' : 'Change password'),
+      el('p', { style: 'margin:0 0 14px;font:14px system-ui,sans-serif;color:#475569;' }, forced ? 'You are using a temporary password. Set one only you know before you continue.' : 'Use at least 12 characters. A few words together is easy to remember.'),
+      el('label', { style: LABEL }, forced ? 'Temporary password' : 'Current password'), cur,
+      el('label', { style: LABEL }, 'New password (12 or more characters)'), n1,
+      el('label', { style: LABEL }, 'Type the new password again'), n2, note, go);
+    if (forced) f.append(el('button', { type: 'button', style: 'width:100%;margin-top:8px;padding:10px;border:0;background:none;color:#475569;font:600 13px system-ui,sans-serif;cursor:pointer;', onclick: () => api.logout() }, 'Sign out'));
+    else f.append(el('button', { type: 'button', style: 'width:100%;margin-top:8px;padding:10px;border:0;background:none;color:#475569;font:600 13px system-ui,sans-serif;cursor:pointer;', onclick: close }, 'Cancel'));
+    const ov = el('div', { style: 'position:fixed;inset:0;z-index:100000;background:rgba(6,78,59,.96);display:flex;align-items:center;justify-content:center;' }, f);
+    f.addEventListener('submit', async (ev) => {
+      ev.preventDefault(); note.style.color = '#b91c1c';
+      if (n1.value !== n2.value) { note.textContent = 'The two new passwords are not the same.'; return; }
+      go.disabled = true;
+      const r = await api.request('/api/v1/auth/password/', { json: { current_password: cur.value, new_password: n1.value }, tenant: false });
+      go.disabled = false;
+      if (!r.ok) { note.textContent = (r.data && r.data.detail) || 'Could not change the password.'; return; }
+      close(); if (done) done(); else if (typeof window.showToast === 'function') window.showToast('Password changed.', 'success');
+    });
+    document.body.append(ov); cur.focus();
+  }
+  api.showChangePassword = showChangePassword;
+
   async function afterLogin() {
     const r = await api.request('/api/v1/auth/me/', { tenant: false });
     if (!r.ok) return false;
     api.me = r.data;
+    if (r.data.must_change_password) { overlay.style.display = 'none'; showChangePassword(true, () => afterLogin()); return true; }
     const all = r.data.memberships || [];
     const first = all.find((m) => m.subscription_active) || null;
     if (all.length && !first) { showExpired(all[0]); return true; }  // every school this user belongs to is unpaid
@@ -138,7 +169,7 @@
   const badge = el('div', { id: 'elimu-badge', style: 'display:none;position:fixed;right:12px;bottom:12px;z-index:9000;align-items:center;gap:10px;padding:8px 12px;background:#064e3b;color:#fff;border-radius:999px;font:600 12px system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.3);' });
   function renderBadge(m) {
     const label = m ? `${api.me.username} · ${m.tenant_name} · ${m.role}` : `${api.me.username} · no school`;
-    badge.replaceChildren(el('span', {}, label), el('button', { type: 'button', style: 'border:0;border-radius:999px;padding:4px 10px;background:#fbbf24;color:#451a03;font:700 12px system-ui,sans-serif;cursor:pointer;', onclick: api.logout }, 'Sign out'));
+    badge.replaceChildren(el('span', {}, label), el('button', { type: 'button', style: 'border:0;border-radius:999px;padding:4px 10px;background:#fff;color:#064e3b;font:700 12px system-ui,sans-serif;cursor:pointer;', onclick: () => showChangePassword(false) }, 'Change password'), el('button', { type: 'button', style: 'border:0;border-radius:999px;padding:4px 10px;background:#fbbf24;color:#451a03;font:700 12px system-ui,sans-serif;cursor:pointer;', onclick: api.logout }, 'Sign out'));
     badge.style.display = 'flex';
   }
 
@@ -237,7 +268,7 @@
     }
   };
 
-  document.addEventListener('elimu:signed-in', () => { if (api.tenantId && api.role !== 'PARENT') loadAdmissionQueue(); });
+  document.addEventListener('elimu:signed-in', () => { if (api.tenantId && !['PARENT', 'LEARNER'].includes(api.role)) loadAdmissionQueue(); });
 
   // ---------------------------------------------------------------- admissions: Verify / Approve / Signed doc via the real API
   async function admissionAction(id, action) {
@@ -505,7 +536,7 @@
   }
 
   async function initRollCall() {
-    if (api.role === 'PARENT') return;   // parents only use the My Child page
+    if (['PARENT', 'LEARNER'].includes(api.role)) return;   // parents and learners only use their own page
     mountRollCall();
     if (!api.tenantId) { rc.msg.textContent = 'Sign in with a school account to use roll-call.'; return; }
     const r = await api.request('/api/v1/attendance/classes/');
@@ -601,7 +632,7 @@
   const selectedClass = () => { const [sid, grade, stream] = (mke.cls.value || '||').split('|'); return { sid, grade, stream }; };
 
   async function initMarks() {
-    if (api.role === 'PARENT') return;   // parents only use the My Child page
+    if (['PARENT', 'LEARNER'].includes(api.role)) return;   // parents and learners only use their own page
     if (!api.tenantId || !mke.cls) return;
     const r = await api.request('/api/v1/marks/classes/');
     if (!r.ok) { mke.msg.textContent = r.status === 403 ? 'Marks entry is for teachers, heads of department and the principal.' : errorText(r); return; }
@@ -721,7 +752,7 @@
   }
 
   async function initCompetencies() {
-    if (api.role === 'PARENT') return;   // parents only use the My Child page
+    if (['PARENT', 'LEARNER'].includes(api.role)) return;   // parents and learners only use their own page
     if (!api.tenantId || !cpe.cls) return;
     const r = await api.request('/api/v1/competencies/classes/');
     if (!r.ok) { cpe.msg.textContent = r.status === 403 ? 'Ratings are for teachers, heads of department and the principal.' : errorText(r); return; }
@@ -809,7 +840,7 @@
   }
 
   async function initReport() {
-    if (api.role === 'PARENT') return;   // parents only use the My Child page
+    if (['PARENT', 'LEARNER'].includes(api.role)) return;   // parents and learners only use their own page
     if (!api.tenantId || !rpe.cls) return;
     const r = await api.request('/api/v1/competencies/classes/');
     if (!r.ok) { rpe.msg.textContent = r.status === 403 ? 'The term report is for teachers, heads of department and the principal.' : errorText(r); return; }
@@ -870,7 +901,9 @@
     pa.report = mkEl('div', 'p-4 rounded-xl border border-slate-200 space-y-2 text-xs');
     pa.fees = mkEl('div', 'p-4 rounded-xl border border-slate-200 space-y-2 text-xs');
     pa.lib = mkEl('div', 'p-4 rounded-xl border border-slate-200 space-y-2 text-xs');
-    card.append(bar, pa.msg, pa.report, pa.fees, pa.lib); section.append(card); container.append(section);
+    pa.notices = mkEl('div', 'p-4 rounded-xl border border-slate-200 space-y-2 text-xs');
+    pa.timetable = mkEl('div', 'p-4 rounded-xl border border-slate-200 space-y-2 text-xs');
+    card.append(pa.notices, bar, pa.msg, pa.report, pa.fees, pa.timetable, pa.lib); section.append(card); container.append(section);
     const nav = document.querySelector('nav.space-y-1');
     // a parent only needs this page, so the staff modules are hidden from them
     nav.querySelectorAll('.nav-btn').forEach((b) => { b.style.display = 'none'; });
@@ -886,6 +919,7 @@
     if (api.role !== 'PARENT' || !api.tenantId) return;
     buildParent();
     window.switchModule('parent');
+    loadParentNotices();
     const r = await api.request('/api/v1/parent/children/');
     if (!r.ok) { pa.msg.textContent = errorText(r); return; }
     const kids = r.data.results || [];
@@ -895,15 +929,8 @@
     await loadParent();
   }
 
-  async function loadParent() {
-    const id = pa.kid.value, year = new Date().getFullYear();
-    if (!id) return;
-    pa.msg.textContent = 'Loading...';
-    const q = `learner_id=${encodeURIComponent(id)}&term=${pa.term.value}&year=${year}`;
-    const [rep, fee] = await Promise.all([api.request('/api/v1/parent/report/?' + q), api.request('/api/v1/parent/fees/?' + q)]);
-    pa.msg.textContent = '';
-
-    const R = pa.report; R.replaceChildren(mkEl('p', 'text-sm font-extrabold text-slate-900', 'Term report'));
+  function renderFamilyReport(R, rep) {
+    R.replaceChildren(mkEl('p', 'text-sm font-extrabold text-slate-900', 'Term report'));
     if (!rep.ok) R.append(mkEl('p', 'text-slate-500', errorText(rep)));
     else if (!rep.data.subjects.length) R.append(mkEl('p', 'text-slate-500', 'No results have been entered for this term yet.'));
     else {
@@ -916,9 +943,11 @@
       const o = rep.data.overall;
       R.append(mkEl('p', 'font-extrabold text-slate-900 pt-1', o ? `Overall ${o.percent}% · ${o.level} · Position ${rep.data.position} of ${rep.data.class_size}` : 'Overall: not available yet'));
     }
+  }
 
-    const F = pa.fees; F.replaceChildren(mkEl('p', 'text-sm font-extrabold text-slate-900', 'School fees'));
-    if (!fee.ok) { F.append(mkEl('p', 'text-slate-500', errorText(fee))); renderParentLibrary(); return; }
+  function renderFamilyFees(F, fee) {
+    F.replaceChildren(mkEl('p', 'text-sm font-extrabold text-slate-900', 'School fees'));
+    if (!fee.ok) { F.append(mkEl('p', 'text-slate-500', errorText(fee))); return; }
     const f = fee.data;
     if (!f.terms.length) F.append(mkEl('p', 'text-slate-500', 'No fees have been set for this year yet.'));
     else { const owing = f.terms.reduce((a, x) => a + x.balance, 0); F.append(mkEl('p', 'text-sm font-extrabold ' + (owing > 0 ? 'text-rose-700' : 'text-emerald-700'), owing > 0 ? `Fee balance for ${new Date().getFullYear()}: ${kesP(owing)}` : `Fees for ${new Date().getFullYear()} are fully paid`)); }
@@ -934,6 +963,19 @@
       f.payments.forEach((p) => F.append(mkEl('p', 'font-mono' + (p.reversed ? ' line-through text-slate-400' : ''), `${p.received_on} · ${p.source}${p.reference ? ' ' + p.reference : ''} · ${kesP(p.amount)}${p.reversed ? ' (reversed)' : ''}`)));
     }
     F.append(mkEl('p', 'text-[11px] text-slate-500 pt-2', 'Pay to the school\'s paybill or till and give the admission number as the account. The school will record it, and it will appear here.'));
+  }
+
+  async function loadParent() {
+    const id = pa.kid.value, year = new Date().getFullYear();
+    if (!id) return;
+    pa.msg.textContent = 'Loading...';
+    loadParentTimetable((pa.kids || []).find((k) => k.learner_id === id));
+    const q = `learner_id=${encodeURIComponent(id)}&term=${pa.term.value}&year=${year}`;
+    const [rep, fee] = await Promise.all([api.request('/api/v1/parent/report/?' + q), api.request('/api/v1/parent/fees/?' + q)]);
+    pa.msg.textContent = '';
+
+    renderFamilyReport(pa.report, rep);
+    renderFamilyFees(pa.fees, fee);
     renderParentLibrary();
   }
 
@@ -1174,6 +1216,22 @@
     const pP = mgSelect(parents.map((p) => [p.username, p.name]), 'Parent'), pA = mkInput('text', MFIELD + ' text-xs', { placeholder: 'Child admission no', maxLength: 32 }), pR = mkInput('text', MFIELD + ' text-xs', { placeholder: 'Relationship, e.g. Mother', maxLength: 40 });
     pl.append(mkEl('p', 'font-bold text-slate-700 pt-2', 'Link a parent to a child'), mgForm(pP, pA, pR, mgBtn('Link', () => { if (!pP.value || !pA.value.trim()) return showToast('Choose a parent and type the admission number.', 'danger'); mgDo('parent-links/', { json: { username: pP.value, admission_number: pA.value.trim(), relationship: pR.value.trim() } }, 'Linked.'); })));
     out.push(pl);
+
+    // learner logins
+    const ll = block('Learner logins');
+    (d.learner_accounts || []).forEach((a) => ll.append(mgRow(`${a.name} (${a.username}) · ${a.grade} ${a.stream}${a.active ? '' : ' · OFF'}`,
+      mgBtn('Reset password', () => { if (confirm(`Make a new temporary password for ${a.name}?`)) resetPw(a.username); }),
+      mgBtn(a.active ? 'Switch off' : 'Switch on', () => { if (confirm(`${a.active ? 'Switch off' : 'Switch on'} access for ${a.name}?`)) mgDo(`users/${encodeURIComponent(a.username)}/${a.active ? 'deactivate' : 'activate'}/`, { json: {} }, a.active ? 'Access switched off.' : 'Access switched on.'); }, a.active))));
+    if (!(d.learner_accounts || []).length) ll.append(mkEl('p', 'text-slate-500', 'No learner has a login yet.'));
+    const lA = mkInput('text', MFIELD + ' text-xs', { placeholder: 'Admission number', maxLength: 32 }), lU = mkInput('text', MFIELD + ' text-xs', { placeholder: 'Username (optional)', maxLength: 30 });
+    ll.append(mkEl('p', 'font-bold text-slate-700 pt-2', 'Give a learner a login'), mkEl('p', 'text-slate-500', 'With a login a learner sees their class timetable and notices, and can join e-Clash quizzes. The username is the admission number unless you type another.'),
+      mgForm(lA, lU, mgBtn('Create login', async () => {
+        if (!lA.value.trim()) return showToast('Type the admission number.', 'danger');
+        const r = await api.request(`${MG}/learner-accounts/`, { json: { admission_number: lA.value.trim(), username: lU.value.trim() } });
+        if (!r.ok) return showToast('Not created: ' + errorText(r), 'danger');
+        showSecret(`Login created for ${lA.value.trim()}`, r.data.username, r.data.temporary_password); await loadPrincipalManage();
+      })));
+    out.push(ll);
     pr.body.replaceChildren(...out);
   }
 
@@ -1629,6 +1687,273 @@
   }
 
   document.addEventListener('elimu:signed-in', () => { initClash(); });
+
+  // ---------------------------------------------------------------- master timetable
+  const TTU = '/api/v1/timetable';
+  const tt = { mounted: false, tab: 'class' };
+
+  function ttGrid(data, opts) {
+    const o = opts || {};
+    data = { ...data, slots: data.slots || [], days: data.days || [] };
+    const used = Math.max(8, ...data.slots.map((s) => s.period), o.minPeriods || 0);
+    const bySlot = {}; data.slots.forEach((s) => { bySlot[`${s.day}-${s.period}`] = s; });
+    const wrap = mkEl('div', 'overflow-x-auto'); const t = mkEl('table', 'w-full text-xs border-collapse');
+    const head = mkEl('tr'); head.append(mkEl('th', 'p-1.5 text-left text-slate-500', ''));
+    data.days.forEach((d) => head.append(mkEl('th', 'p-1.5 text-left text-slate-600', d))); t.append(head);
+    for (let p = 1; p <= used; p++) {
+      const tr = mkEl('tr', 'border-t border-slate-100'); const ph = mkEl('td', 'p-1.5 font-bold text-slate-500 whitespace-nowrap', `P${p}`);
+      const pt = (data.period_times || {})[String(p)]; if (pt) ph.append(mkEl('span', 'block font-normal text-[10px]', `${pt[0]}-${pt[1]}`)); tr.append(ph);
+      for (let d = 1; d <= data.days.length; d++) {
+        const s = bySlot[`${d}-${p}`]; const td = mkEl('td', 'p-1 align-top');
+        const cell = mkEl(o.onCell ? 'button' : 'div', 'w-full text-left rounded-lg p-1.5 min-h-[2.5rem] border ' + (s ? 'bg-emerald-50 border-emerald-200' : 'bg-slate-50 border-dashed border-slate-200') + (o.onCell ? ' cursor-pointer hover:border-emerald-500' : ''));
+        if (o.onCell) { cell.type = 'button'; cell.addEventListener('click', () => o.onCell(d, p, s)); }
+        if (s) { cell.append(mkEl('span', 'block font-bold text-slate-900', s.subject), mkEl('span', 'block text-slate-500', o.showClass ? `${s.grade} ${s.stream}` : s.teacher)); }
+        else if (o.onCell) cell.append(mkEl('span', 'text-slate-400', '+'));
+        td.append(cell); tr.append(td);
+      }
+      t.append(tr);
+    }
+    wrap.append(t); return wrap;
+  }
+
+  function mountTimetable() {
+    if (tt.mounted) return;
+    const host = document.getElementById('mod-admin');
+    if (!host) return;
+    tt.mounted = true;
+    const box = mkEl('div', 'bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3'); box.dataset.live = '1';
+    box.append(mkEl('h1', 'text-lg sm:text-xl font-extrabold text-slate-900', 'Master Timetable'));
+    tt.hint = mkEl('p', 'text-xs text-slate-500', '');
+    tt.bar = mkEl('div', 'flex flex-wrap items-center gap-2'); tt.body = mkEl('div', 'space-y-3');
+    box.append(tt.hint, tt.bar, tt.body);
+    host.prepend(box);
+    if (['TEACHER', 'HOD'].includes(api.role)) [...host.children].forEach((c) => { if (!c.dataset.live) c.style.display = 'none'; });   // the old demo panels have invented figures
+  }
+
+  async function initTimetable() {
+    if (!api.tenantId || !['PRINCIPAL', 'HOD', 'TEACHER'].includes(api.role)) return;
+    mountTimetable(); if (!tt.mounted) return;
+    const r = await api.request(`${TTU}/options/`);
+    if (!r.ok) { tt.body.replaceChildren(mkEl('p', 'text-xs text-rose-700', errorText(r))); return; }
+    tt.opts = r.data;
+    tt.hint.textContent = tt.opts.can_edit ? 'Click a box to set the subject and teacher for that lesson. A teacher can only be put on a subject you have assigned them in Manage, and cannot be in two classes at once.' : 'Your lessons for the week.';
+    tt.bar.replaceChildren();
+    if (tt.opts.can_edit) {
+      [['class', 'Class timetable'], ['teacher', 'By teacher'], ...(tt.opts.can_set_times ? [['times', 'Period times']] : [])].forEach(([k, n]) => { const b = tBtn(n, () => { tt.tab = k; ttShow(); }); b.dataset.k = k; tt.bar.append(b); });
+      tt.tab = 'class'; ttShow();
+    } else ttMine();
+  }
+
+  function ttTabStyle() { tt.bar.querySelectorAll('button').forEach((b) => { b.style.background = b.dataset.k === tt.tab ? '#065f46' : ''; b.style.color = b.dataset.k === tt.tab ? '#fff' : ''; }); }
+
+  async function ttMine(username, target) {
+    const out = target || tt.body;
+    out.replaceChildren(mkEl('p', 'text-xs text-slate-500', 'Loading...'));
+    const r = await api.request(`${TTU}/mine/${username ? '?username=' + encodeURIComponent(username) : ''}`);
+    if (!r.ok) { out.replaceChildren(mkEl('p', 'text-xs text-rose-700', errorText(r))); return; }
+    out.replaceChildren(mkEl('p', 'text-sm font-extrabold text-slate-900', r.data.teacher), r.data.slots.length ? ttGrid(r.data, { showClass: true }) : mkEl('p', 'text-xs text-slate-500', 'No lessons have been placed yet.'));
+  }
+
+  function ttShow() {
+    ttTabStyle();
+    const o = tt.opts;
+    if (tt.tab === 'times') { ttTimes(); return; }
+    if (tt.tab === 'teacher') {
+      const sel = mkEl('select', MFIELD + ' font-bold'); o.teachers.forEach((x) => { const p = mkEl('option', '', x.name); p.value = x.username; sel.append(p); });
+      const view = mkEl('div', 'space-y-2');
+      const load = () => ttMine(sel.value, view);
+      sel.addEventListener('change', load); tt.body.replaceChildren(sel, view); if (o.teachers.length) load(); else view.append(mkEl('p', 'text-xs text-slate-500', 'No teachers yet.'));
+      return;
+    }
+    if (!o.classes.length) { tt.body.replaceChildren(mkEl('p', 'text-xs text-slate-500', 'No classes yet. Add learners and subject teachers first.')); return; }
+    const sel = mkEl('select', MFIELD + ' font-bold'); o.classes.forEach((c, i) => { const p = mkEl('option', '', `${c.grade} ${c.stream}`); p.value = i; sel.append(p); });
+    const grid = mkEl('div'); const panel = mkEl('div');
+    const draw = async () => {
+      const c = o.classes[sel.value]; panel.replaceChildren();
+      const r = await api.request(`${TTU}/class/?grade=${encodeURIComponent(c.grade)}&stream=${encodeURIComponent(c.stream)}`);
+      if (!r.ok) { grid.replaceChildren(mkEl('p', 'text-xs text-rose-700', errorText(r))); return; }
+      grid.replaceChildren(ttGrid(r.data, { minPeriods: 10, onCell: (d, p, s) => ttEditor(panel, c, d, p, s, draw) }));
+    };
+    sel.addEventListener('change', draw); tt.body.replaceChildren(sel, grid, panel); draw();
+  }
+
+  function ttTimes() {
+    const rows = [], cur = tt.opts.period_times || {};
+    const wrap = mkEl('div', 'space-y-1.5');
+    wrap.append(mkEl('p', 'text-xs text-slate-500', 'Set when each period starts and ends. Leave a period empty if the school does not use it. Breaks are simply the gaps between periods.'));
+    for (let p = 1; p <= 10; p++) {
+      const a = mkInput('time', MFIELD, { value: (cur[p] || ['', ''])[0] }), b = mkInput('time', MFIELD, { value: (cur[p] || ['', ''])[1] });
+      const r = mkEl('div', 'flex items-center gap-2 text-xs'); r.append(mkEl('span', 'w-10 font-bold text-slate-600', `P${p}`), a, mkEl('span', '', 'to'), b); wrap.append(r); rows.push([p, a, b]);
+    }
+    const msg = mkEl('p', 'text-xs font-semibold text-rose-700');
+    const save = tBtn('Save period times', async () => {
+      const times = rows.filter(([, a, b]) => a.value || b.value).map(([p, a, b]) => ({ period: p, start: a.value, end: b.value }));
+      const r = await api.request(`${TTU}/period-times/`, { method: 'PUT', json: { times } });
+      msg.style.color = r.ok ? '#047857' : '#be123c'; msg.textContent = r.ok ? 'Saved. Every timetable now shows these times.' : errorText(r);
+      if (r.ok) tt.opts.period_times = r.data.period_times;
+    }, 'solid');
+    tt.body.replaceChildren(wrap, save, msg);
+  }
+
+  function ttEditor(panel, c, day, period, slot, redraw) {
+    const o = tt.opts;
+    const subj = mkEl('select', MFIELD); const none = mkEl('option', '', 'Choose subject'); none.value = ''; subj.append(none);
+    (o.subjects || []).forEach((s) => { const p = mkEl('option', '', s.name); p.value = s.id; subj.append(p); });
+    const teach = mkEl('select', MFIELD);
+    const fillTeachers = () => {
+      const ok = new Set((o.assignments || []).filter((a) => String(a.subject_id) === subj.value && a.grade === c.grade && a.stream === c.stream).map((a) => a.username));
+      teach.replaceChildren(); const n0 = mkEl('option', '', ok.size ? 'Choose teacher' : 'No teacher assigned to this subject here'); n0.value = ''; teach.append(n0);
+      o.teachers.filter((t) => ok.has(t.username)).forEach((t) => { const p = mkEl('option', '', t.name); p.value = t.username; teach.append(p); });
+      if (slot && String(slot.subject_id) === subj.value) teach.value = slot.username;
+    };
+    subj.addEventListener('change', fillTeachers);
+    if (slot) subj.value = String(slot.subject_id); fillTeachers();
+    const msg = mkEl('p', 'text-xs font-semibold text-rose-700');
+    const save = tBtn('Save lesson', async () => {
+      const r = await api.request(`${TTU}/slot/`, { json: { grade: c.grade, stream: c.stream, day, period, subject_id: subj.value, username: teach.value } });
+      if (!r.ok) { msg.textContent = errorText(r); return; } redraw();
+    }, 'solid');
+    const row = mkEl('div', 'flex flex-wrap items-center gap-2'); row.append(subj, teach, save);
+    if (slot) row.append(tBtn('Clear', async () => { const r = await api.request(`${TTU}/slot/${slot.id}/`, { method: 'DELETE' }); if (r.ok) redraw(); else msg.textContent = errorText(r); }, 'danger'));
+    row.append(tBtn('Close', () => panel.replaceChildren()));
+    const box = mkEl('div', 'p-3 rounded-xl border border-emerald-300 bg-emerald-50 space-y-2');
+    box.append(mkEl('p', 'text-xs font-extrabold text-slate-900', `${c.grade} ${c.stream} · ${o.days[day - 1]} · Period ${period}`), row, msg);
+    panel.replaceChildren(box);
+  }
+
+  document.addEventListener('elimu:signed-in', () => { initTimetable(); });
+
+  async function loadParentTimetable(kid) {
+    const box = pa.timetable; box.replaceChildren(mkEl('p', 'text-sm font-extrabold text-slate-900', 'Class timetable'));
+    if (!kid) return;
+    const r = await api.request(`${TTU}/class/?grade=${encodeURIComponent(kid.grade)}&stream=${encodeURIComponent(kid.stream)}`);
+    if (!r.ok) { box.append(mkEl('p', 'text-slate-500', errorText(r))); return; }
+    box.append((r.data.slots || []).length ? ttGrid(r.data, {}) : mkEl('p', 'text-slate-500', 'The timetable has not been set yet.'));
+  }
+
+  // ---------------------------------------------------------------- learner page: my class timetable and notices
+  const lr = { built: false };
+
+  function buildLearner() {
+    if (lr.built) return;
+    lr.built = true;
+    const container = document.getElementById('mod-records').parentElement;
+    const section = mkEl('section', 'module-panel hidden space-y-6'); section.id = 'mod-learner';
+    const card = mkEl('div', 'bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4');
+    lr.title = mkEl('h1', 'text-lg sm:text-xl font-extrabold text-slate-900', 'My Class');
+    lr.msg = mkEl('p', 'text-xs font-semibold text-slate-600', '');
+    lr.notices = mkEl('div', 'p-4 rounded-xl border border-slate-200 space-y-2 text-xs');
+    lr.tt = mkEl('div', 'p-4 rounded-xl border border-slate-200 space-y-2 text-xs');
+    lr.term = mkEl('select', MFIELD + ' font-bold bg-slate-50'); [1, 2, 3].forEach((t) => { const o = mkEl('option', '', `Term ${t}`); o.value = t; lr.term.append(o); }); lr.term.value = '3';
+    lr.report = mkEl('div', 'p-4 rounded-xl border border-slate-200 space-y-2 text-xs');
+    lr.fees = mkEl('div', 'p-4 rounded-xl border border-slate-200 space-y-2 text-xs');
+    lr.term.addEventListener('change', () => loadLearnerResults());
+    card.append(lr.title, mkEl('p', 'text-xs text-slate-500', 'Your results, fee balance, class timetable and notices from the school. To play a quiz, open e-Clash and type the PIN from your teacher.'), lr.msg, lr.term, lr.report, lr.fees, lr.notices, lr.tt);
+    section.append(card); container.append(section);
+    const nav = document.querySelector('nav.space-y-1');
+    nav.querySelectorAll('.nav-btn').forEach((b) => { if (b.dataset.mod !== 'assessment') b.style.display = 'none'; });   // learners use their page and e-Clash only
+    const btn = mkEl('button', 'nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl transition cursor-pointer'); btn.type = 'button'; btn.dataset.mod = 'learner';
+    btn.append(mkEl('span', '', 'My Class')); btn.addEventListener('click', () => window.switchModule('learner')); nav.prepend(btn);
+  }
+
+  async function loadLearnerResults() {
+    const q = `learner_id=${encodeURIComponent(lr.id)}&term=${lr.term.value}&year=${new Date().getFullYear()}`;
+    const [rep, fee] = await Promise.all([api.request('/api/v1/parent/report/?' + q), api.request('/api/v1/parent/fees/?' + q)]);
+    renderFamilyReport(lr.report, rep);
+    renderFamilyFees(lr.fees, fee);
+  }
+
+  async function initLearner() {
+    if (api.role !== 'LEARNER' || !api.tenantId) return;
+    buildLearner();
+    window.switchModule('learner');
+    const me = await api.request('/api/v1/learner/me/');
+    if (!me.ok) { lr.msg.textContent = 'Your login is not linked to a learner record yet. Please ask the school office.'; return; }
+    lr.title.textContent = `${me.data.full_name} · ${me.data.grade} ${me.data.stream}`;
+    lr.id = me.data.learner_id; loadLearnerResults();
+    const [nr, tr] = await Promise.all([api.request('/api/v1/notices/'), api.request(`/api/v1/timetable/class/?grade=${encodeURIComponent(me.data.grade)}&stream=${encodeURIComponent(me.data.stream)}`)]);
+    lr.notices.replaceChildren(mkEl('p', 'text-sm font-extrabold text-slate-900', 'Notices from the school'));
+    if (!nr.ok) lr.notices.append(mkEl('p', 'text-slate-500', errorText(nr)));
+    else if (!(nr.data.results || []).length) lr.notices.append(mkEl('p', 'text-slate-500', 'No notices at the moment.'));
+    else nr.data.results.forEach((n) => lr.notices.append(noticeCard(n)));
+    lr.tt.replaceChildren(mkEl('p', 'text-sm font-extrabold text-slate-900', 'Class timetable'));
+    if (!tr.ok) lr.tt.append(mkEl('p', 'text-slate-500', errorText(tr)));
+    else lr.tt.append((tr.data.slots || []).length ? ttGrid(tr.data, {}) : mkEl('p', 'text-slate-500', 'The timetable has not been set yet.'));
+  }
+
+  document.addEventListener('elimu:signed-in', () => { initLearner(); });
+
+  // ---------------------------------------------------------------- notices and circulars (principal posts, parents read)
+  const NT = '/api/v1/notices/';
+  const nt = { mounted: false };
+
+  function noticeCard(n, onDelete) {
+    const c = mkEl('div', 'p-3 rounded-xl border border-slate-200 text-xs space-y-1.5');
+    const top = mkEl('div', 'flex flex-wrap items-center gap-2');
+    top.append(mkEl('span', 'font-extrabold text-slate-900 text-sm', n.title), mkEl('span', 'px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 font-bold text-[11px]', n.audience));
+    if (n.event_date) top.append(mkEl('span', 'px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold text-[11px]', `Date: ${n.event_date}`));
+    c.append(top, mkEl('p', 'text-slate-700 whitespace-pre-wrap', n.body));
+    if (n.body_sw) c.append(mkEl('p', 'text-slate-600 italic whitespace-pre-wrap', n.body_sw));
+    c.append(mkEl('p', 'text-slate-400', `Posted by ${n.posted_by || 'the school'} on ${new Date(n.created_at).toLocaleDateString()}`));
+    if (n.sms && n.sms.total) c.append(mkEl('p', 'text-slate-500', `SMS: ${n.sms.total} guardians${n.sms.simulated ? ' (test mode, not really sent)' : ''}${n.sms.failed ? `, ${n.sms.failed} failed` : ''}`));
+    if (onDelete) { const row = mkEl('div', 'pt-1'); row.append(tBtn('Remove', onDelete, 'danger')); c.append(row); }
+    return c;
+  }
+
+  function mountNotices() {
+    if (nt.mounted) return;
+    const host = document.getElementById('mod-admin');
+    if (!host) return;
+    nt.mounted = true;
+    const box = mkEl('div', 'bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4');
+    box.append(mkEl('h1', 'text-lg sm:text-xl font-extrabold text-slate-900', 'Notices and Circulars'),
+      mkEl('p', 'text-xs text-slate-500', 'Post a notice for the whole school or one grade, such as a trip or a meeting. Parents see it on their page. You can also send it to guardians by SMS.'));
+    const title = mkInput('text', MFIELD + ' w-full', { placeholder: 'Title, e.g. Grade 6 trip to Nairobi National Park', maxLength: 120 });
+    const body = mkEl('textarea', MFIELD + ' w-full h-24'); body.placeholder = 'The notice in English'; body.maxLength = 2000;
+    const sw = mkEl('textarea', MFIELD + ' w-full h-20'); sw.placeholder = 'Taarifa kwa Kiswahili (optional)'; sw.maxLength = 2000;
+    const grade = mkEl('select', MFIELD + ' font-bold'); const allG = mkEl('option', '', 'Whole school'); allG.value = ''; grade.append(allG);
+    GRADES.forEach((g) => { const o = mkEl('option', '', g); o.value = g; grade.append(o); });
+    const when = mkInput('date', MFIELD, {});
+    const smsOn = mkInput('checkbox', '', {});
+    const smsLbl = mkEl('label', 'flex items-center gap-2 text-xs font-bold text-slate-700'); smsLbl.append(smsOn, 'Also send by SMS to guardians');
+    const sms = mkEl('textarea', MFIELD + ' w-full h-16'); sms.placeholder = 'SMS text (up to 300 characters, English and Kiswahili if you like)'; sms.maxLength = 300; sms.style.display = 'none';
+    const count = mkEl('p', 'text-[11px] text-slate-500', ''); count.style.display = 'none';
+    sms.addEventListener('input', () => { count.textContent = `${sms.value.length}/300`; });
+    smsOn.addEventListener('change', () => { sms.style.display = count.style.display = smsOn.checked ? '' : 'none'; });
+    const msg = mkEl('p', 'text-xs font-semibold text-rose-700');
+    const post = tBtn('Post notice', async () => {
+      msg.style.color = '#be123c';
+      if (smsOn.checked && !confirm(`Send this SMS to guardians of ${grade.value || 'the whole school'}? Texts cannot be taken back.`)) return;
+      const r = await api.request(NT, { json: { title: title.value.trim(), body: body.value.trim(), body_sw: sw.value.trim(), grade: grade.value, event_date: when.value || null, send_sms: smsOn.checked, sms_text: sms.value.trim() } });
+      if (!r.ok) { msg.textContent = errorText(r); return; }
+      msg.style.color = '#047857'; msg.textContent = r.data.sms_queued ? `Posted. SMS queued for ${r.data.sms_queued} guardians.` : 'Posted.';
+      [title, body, sw, sms].forEach((x) => { x.value = ''; }); when.value = ''; smsOn.checked = false; sms.style.display = count.style.display = 'none';
+      loadNotices();
+    }, 'solid');
+    const r1 = mkEl('div', 'flex flex-wrap gap-2 items-center'); r1.append(mkEl('span', 'text-xs font-bold text-slate-600', 'Send to'), grade, mkEl('span', 'text-xs font-bold text-slate-600', 'Event date (optional)'), when);
+    nt.list = mkEl('div', 'space-y-2');
+    box.append(title, body, sw, r1, smsLbl, sms, count, post, msg, mkEl('h2', 'text-sm font-extrabold text-slate-900 pt-2', 'Posted notices'), nt.list);
+    host.prepend(box);
+  }
+
+  async function loadNotices() {
+    nt.list.replaceChildren(mkEl('p', 'text-xs text-slate-500', 'Loading...'));
+    const r = await api.request(NT);
+    if (!r.ok) { nt.list.replaceChildren(mkEl('p', 'text-xs text-rose-700', errorText(r))); return; }
+    const rows = r.data.results || [];
+    nt.list.replaceChildren(...(rows.length ? rows.map((n) => noticeCard(n, async () => { if (!confirm('Remove this notice? Parents will no longer see it.')) return; const x = await api.request(`${NT}${n.id}/`, { method: 'DELETE' }); if (x.ok) loadNotices(); else showToast(errorText(x), 'danger'); })) : [mkEl('p', 'text-xs text-slate-500', 'No notices yet.')]));
+  }
+
+  document.addEventListener('elimu:signed-in', () => { if (api.role === 'PRINCIPAL' && api.tenantId) { mountNotices(); if (nt.mounted) loadNotices(); } });
+
+  async function loadParentNotices() {
+    const r = await api.request(NT);
+    const box = pa.notices; box.replaceChildren(mkEl('p', 'text-sm font-extrabold text-slate-900', 'Notices from the school'));
+    if (!r.ok) { box.append(mkEl('p', 'text-slate-500', errorText(r))); return; }
+    const rows = r.data.results || [];
+    if (!rows.length) box.append(mkEl('p', 'text-slate-500', 'No notices at the moment.'));
+    rows.forEach((n) => box.append(noticeCard(n)));
+  }
 
   // ---------------------------------------------------------------- e-Admin: school fees for the bursar and principal
   const GRADES = ['PP1', 'PP2', 'Grade 1', 'Grade 2', 'Grade 3', 'Grade 4', 'Grade 5', 'Grade 6', 'Grade 7', 'Grade 8', 'Grade 9', 'Grade 10', 'Grade 11', 'Grade 12'];

@@ -12,7 +12,7 @@ from .attendance_views import IsTeachingStaff, _class_params, _may_take_class
 from .audit import log_event
 from .competency_views import _term_year
 from .fee_views import _money, _term_year as _fee_term_year, charges_for, paid_for
-from .models import FeeItem, FeeOptIn, FeePayment, ParentLink, TenantMembership
+from .models import FeeItem, FeeOptIn, FeePayment, LearnerLink, ParentLink, TenantMembership
 from .permissions import resolve_membership
 from .reports import term_report
 from .tenancy import set_current_tenant
@@ -33,13 +33,13 @@ class TermReportView(APIView):
 
 # ---------------------------------------------------------------- parents
 class IsParent(BasePermission):
-    message = "This page is for parents and guardians."
+    message = "This page is for parents, guardians and learners."
 
     def has_permission(self, request, view):
         m = resolve_membership(request)
         if getattr(request, "subscription_expired", False):
             self.message = "This school's monthly subscription has ended."
-        if m is None or m.role != TenantMembership.Role.PARENT:
+        if m is None or m.role not in (TenantMembership.Role.PARENT, TenantMembership.Role.LEARNER):
             return False
         request.active_membership = m
         set_current_tenant(m.tenant_id)
@@ -47,10 +47,11 @@ class IsParent(BasePermission):
 
 
 def _child(m, learner_id):
-    """The learner, but only if this parent is linked to them. Anything else is reported as not found."""
+    """The learner, but only if this parent is linked to them (or this is the learner's own login). Anything else is reported as not found."""
     link = None
+    model = LearnerLink if m.role == TenantMembership.Role.LEARNER else ParentLink
     try:
-        link = ParentLink.objects.select_related("learner").filter(tenant_id=m.tenant_id, user=m.user, learner_id=learner_id).first()
+        link = model.objects.select_related("learner").filter(tenant_id=m.tenant_id, user=m.user, learner_id=learner_id).first()
     except (ValueError, TypeError, DjangoValidationError):
         link = None
     if link is None:
@@ -87,7 +88,7 @@ class ParentFeesView(APIView):
         opted = set(FeeOptIn.objects.filter(tenant_id=m.tenant_id, learner=learner, item__in=items).values_list("item_id", flat=True))
         pays = FeePayment.objects.filter(tenant_id=m.tenant_id, learner=learner, term=term, year=year, reversal_of__isnull=True) \
             .select_related("reversed_by").order_by("-received_on", "-id")
-        log_event(action="PARENT_VIEWED_FEES", object_type="LearnerProfile", object_id=learner.admission_number, request=request,
+        log_event(action=f"{m.role}_VIEWED_FEES", object_type="LearnerProfile", object_id=learner.admission_number, request=request,
                   tenant_id=m.tenant_id, metadata={"term": term, "year": year})
         return Response({"learner": {"full_name": learner.full_name, "admission_number": learner.admission_number, "grade": learner.grade},
                          "term": term, "year": year, "terms": terms,
@@ -106,7 +107,7 @@ class ParentReportView(APIView):
         term, year = _term_year(request.query_params)
         rep = term_report(m.tenant_id, learner.grade, learner.stream, term, year)
         mine = next((r for r in rep["rows"] if r["learner_id"] == str(learner.id)), None)
-        log_event(action="PARENT_VIEWED_REPORT", object_type="LearnerProfile", object_id=learner.admission_number, request=request,
+        log_event(action=f"{m.role}_VIEWED_REPORT", object_type="LearnerProfile", object_id=learner.admission_number, request=request,
                   tenant_id=m.tenant_id, metadata={"term": term, "year": year})
         return Response({"learner": {"full_name": learner.full_name, "admission_number": learner.admission_number, "grade": learner.grade, "stream": learner.stream},
                          "term": term, "year": year, "subjects": rep["subjects"], "class_size": rep["class_size"],

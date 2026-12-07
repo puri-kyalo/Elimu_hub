@@ -3,7 +3,7 @@ import uuid
 from django.conf import settings
 from rest_framework.permissions import BasePermission
 
-from .models import TenantMembership
+from .models import PasswordFlag, TenantMembership
 from .tenancy import set_current_tenant
 
 
@@ -33,6 +33,9 @@ def resolve_membership(request):
     try:
         tenant_id = uuid.UUID(str(request.headers.get("X-Tenant-ID", "")))
     except (ValueError, AttributeError):
+        return None
+    if PasswordFlag.objects.filter(user=user, must_change=True).exists():
+        request.password_change_required = True  # a temporary password must be replaced before anything else works
         return None
     membership = (
         TenantMembership.objects.select_related("tenant")

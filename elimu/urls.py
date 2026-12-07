@@ -9,12 +9,14 @@ from .competency_views import CompetencyClassesView, CompetencyRatingView
 from .fee_views import FeeItemView, FeeLedgerView, FeeOptInView, FeePaymentView, FeeReverseView, FeeStatementView
 from .report_views import ParentChildrenView, ParentFeesView, ParentReportView, TermReportView
 from .principal_views import PrincipalActivityView, PrincipalLearnersView, PrincipalOverviewView, PrincipalSmsView, PrincipalStaffView
-from .manage_views import (ManageClassTeacherView, ManageParentLinkView, ManageSetupView, ManageSubjectTeacherView, ManageSubjectView, ManageUserActionView, ManageUserView)
+from .manage_views import (ManageClassTeacherView, ManageParentLinkView, ManageSetupView, ManageSubjectTeacherView, ManageSubjectView, ManageUserActionView, ManageUserView, ManageLearnerAccountView)
 from .teaching_views import (TeachingCoverageView, TeachingDocActionView, TeachingDocDetailView, TeachingDocListView, TeachingDocVerifyView, TeachingOptionsView)
 from .clash_views import ClashEndView, ClashJoinView, ClashResultsView, ClashSessionDetailView, ClashSessionsView
 from .rubric_views import RubricDetailView, RubricListView
+from .notice_views import NoticeDetailView, NoticeListView
+from .timetable_views import TimetableClassView, TimetableMineView, TimetableOptionsView, TimetableSlotView, LearnerMeView, PeriodTimesView
 
-from .auth_views import CsrfView, LoginView, LogoutView, MeView, OtpConfirmView, OtpEnrollView
+from .auth_views import CsrfView, PasswordChangeView, LoginView, LogoutView, MeView, OtpConfirmView, OtpEnrollView
 from .store_views import (
     CatalogView, CheckoutView, DownloadLinkView, LibraryDownloadView, MpesaCallbackView,
     PaymentStatusView, SimulatePaymentView,
@@ -36,6 +38,7 @@ urlpatterns = [
     path("api/v1/auth/me/", MeView.as_view(), name="me"),
     path("api/v1/auth/otp/enroll/", OtpEnrollView.as_view(), name="otp-enroll"),
     path("api/v1/auth/otp/confirm/", OtpConfirmView.as_view(), name="otp-confirm"),
+    path("api/v1/auth/password/", PasswordChangeView.as_view(), name="password-change"),
     path("api/v1/protected-files/<str:token>/", ProtectedDocumentView.as_view(), name="protected-document"),
     path("api/v1/store/checkout/", CheckoutView.as_view(), name="checkout"),
     path("api/v1/store/mpesa/callback/<str:secret>/", MpesaCallbackView.as_view(), name="mpesa-callback"),
@@ -91,4 +94,14 @@ urlpatterns = [
     path("api/v1/clash/results/<str:pin>/", ClashResultsView.as_view(), name="clash-results"),
     path("api/v1/rubrics/", RubricListView.as_view(), name="rubrics"),
     path("api/v1/rubrics/<int:pk>/", RubricDetailView.as_view(), name="rubric"),
+    path("api/v1/notices/", NoticeListView.as_view(), name="notices"),
+    path("api/v1/notices/<int:pk>/", NoticeDetailView.as_view(), name="notice"),
+    path("api/v1/timetable/options/", TimetableOptionsView.as_view(), name="timetable-options"),
+    path("api/v1/timetable/class/", TimetableClassView.as_view(), name="timetable-class"),
+    path("api/v1/timetable/mine/", TimetableMineView.as_view(), name="timetable-mine"),
+    path("api/v1/timetable/slot/", TimetableSlotView.as_view(), name="timetable-slot"),
+    path("api/v1/timetable/slot/<int:pk>/", TimetableSlotView.as_view(), name="timetable-slot-delete"),
+    path("api/v1/timetable/period-times/", PeriodTimesView.as_view(), name="timetable-period-times"),
+    path("api/v1/learner/me/", LearnerMeView.as_view(), name="learner-me"),
+    path("api/v1/principal/manage/learner-accounts/", ManageLearnerAccountView.as_view(), name="manage-learner-accounts"),
 ]

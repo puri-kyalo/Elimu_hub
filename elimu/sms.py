@@ -82,3 +82,28 @@ def dispatch_pending(limit: int = 50) -> int:
                 log.warning("SMS attempt %s failed for outbox %s: %s", row.attempts, row.pk, type(exc).__name__)
             row.save()
     return sent
+
+
+MAX_NOTICE_RECIPIENTS = 2000
+
+
+def queue_notice_sms(*, notice, text, learners):
+    """One SMS per guardian phone number for a notice (a parent with three children gets one message, not three).
+    Returns the number queued. Test mode records the rows but sends nothing."""
+    mode = backend()
+    if mode == "off":
+        return 0
+    seen, queued = set(), 0
+    today = timezone.localdate()
+    status = SmsOutbox.Status.SIMULATED if mode == "simulate" else SmsOutbox.Status.PENDING
+    for learner in learners:
+        phone = learner.guardian_phone
+        if not phone or phone in seen:
+            continue
+        seen.add(phone)
+        SmsOutbox.objects.create(tenant=notice.tenant, learner=learner, date=today, kind="CIRCULAR", notice=notice,
+                                 msisdn=phone, message=text[:320], status=status)
+        queued += 1
+    if mode != "simulate" and queued:
+        transaction.on_commit(lambda: threading.Thread(target=dispatch_pending, daemon=True).start())
+    return queued
