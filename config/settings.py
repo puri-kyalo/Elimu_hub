@@ -66,7 +66,14 @@ if os.environ.get("DATABASE_URL_NAME"):
         "HOST": os.environ.get("DATABASE_HOST", "localhost"), "PORT": os.environ.get("DATABASE_PORT", "5432"),
     }}
 else:
-    DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": BASE_DIR / "db.sqlite3"}}
+    DATABASES = {"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": BASE_DIR / "db.sqlite3",
+    "OPTIONS": {
+        "timeout": 30,                          # wait up to 30 seconds for the lock instead of failing
+        "transaction_mode": "IMMEDIATE",        # take the write lock at the start, so waiting works
+        "init_command": "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;",
+    },
+}}
 
 TIME_ZONE = "Africa/Nairobi"
 USE_TZ = True

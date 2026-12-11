@@ -1,6 +1,7 @@
 import datetime as dt
 import hashlib
 import json
+import secrets
 import uuid
 from decimal import Decimal
 
@@ -415,6 +416,52 @@ class CompetencyRating(models.Model):
         return f"{self.learner_id} {self.competency} T{self.term} {self.year}: {self.level}"
 
 
+# ---------------------------------------------------------------- M-Pesa school fee payments
+def _new_mpesa_token():
+    return secrets.token_hex(16)
+
+
+class SchoolMpesaAccount(models.Model):
+    """The school's own paybill or till for fees. Safaricom posts each payment to a secret address built from `token`.
+    Set up by the platform owner in the admin site, never by the school."""
+
+    tenant = models.OneToOneField(SchoolTenant, on_delete=models.CASCADE, related_name="mpesa_account")
+    shortcode = models.CharField(max_length=12)
+    token = models.CharField(max_length=40, unique=True, default=_new_mpesa_token, editable=False)
+    is_active = models.BooleanField(default=True)
+
+    def __str__(self):
+        return f"{self.tenant} ({self.shortcode})"
+
+
+class MpesaFeeReceipt(models.Model):
+    """One row per M-Pesa payment that arrived for a school. Matched ones create a fee payment; the rest wait for the bursar."""
+
+    class Status(models.TextChoices):
+        MATCHED = "MATCHED", "Matched"
+        UNMATCHED = "UNMATCHED", "Needs attention"
+        DISMISSED = "DISMISSED", "Set aside"
+
+    tenant = models.ForeignKey(SchoolTenant, on_delete=models.CASCADE)
+    trans_id = models.CharField(max_length=12)
+    amount_kes = models.DecimalField(max_digits=10, decimal_places=2)
+    msisdn = EncryptedCharField(blank=True, default="")
+    payer_name = models.CharField(max_length=80, blank=True, default="")
+    bill_ref = models.CharField(max_length=40, blank=True, default="")
+    paid_at = models.DateTimeField()
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.UNMATCHED)
+    learner = models.ForeignKey(LearnerProfile, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    fee_payment = models.OneToOneField("FeePayment", null=True, blank=True, on_delete=models.PROTECT, related_name="mpesa_receipt")
+    note = models.CharField(max_length=200, blank=True, default="")
+    resolved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["tenant", "trans_id"], name="mpesa_receipt_once")]
+        indexes = [models.Index(fields=["tenant", "status", "-created_at"])]
+        ordering = ["-created_at"]
+
+
 # ---------------------------------------------------------------- master timetable
 class TimetableSlot(models.Model):
     """One lesson: a class, a day, a period, a subject and the teacher taking it."""
@@ -694,6 +741,11 @@ class Resource(models.Model):
         "Grade 7": "Junior Secondary", "Grade 8": "Junior Secondary", "Grade 9": "Junior Secondary",
         "Grade 10": "Senior Secondary", "Grade 11": "Senior Secondary", "Grade 12": "Senior Secondary",
     }
+
+    # the exact names the shop's category buttons and subject filter use; the admin form offers only these
+    CATEGORIES = ["Schemes of Work", "Homework Booklets", "CBC Curriculum Designs", "JSS Assessments and Exams", "Senior School Notes",
+                  "Primary Exams and Assessments", "Novels & Set Books", "KNEC Past Paper"]
+    SUBJECTS = ["Mathematics", "English", "Kiswahili", "Integrated Science", "Social Studies", "Agriculture & Nutrition"]
 
     code = models.CharField(max_length=48, unique=True)
     title = models.CharField(max_length=200)

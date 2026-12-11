@@ -44,6 +44,7 @@
   const FIELD = 'width:100%;box-sizing:border-box;padding:10px 12px;margin:4px 0 12px;border:1px solid #94a3b8;border-radius:10px;font:15px system-ui,sans-serif;';
   const LABEL = 'font:600 13px system-ui,sans-serif;color:#0f172a;';
 
+  const PORTAL = /(^|[?&])portal=1(&|$)/.test(location.search);   // the link parents and learners are given
   const user = el('input', { id: 'elimu-user', type: 'text', autocomplete: 'username', required: '', style: FIELD });
   const pass = el('input', { id: 'elimu-pass', type: 'password', autocomplete: 'current-password', required: '', style: FIELD });
   const code = el('input', { id: 'elimu-otp', type: 'text', inputmode: 'numeric', maxlength: '6', autocomplete: 'one-time-code', style: FIELD });
@@ -53,8 +54,8 @@
   const button = el('button', { type: 'submit', style: 'width:100%;padding:12px;border:0;border-radius:10px;background:#065f46;color:#fff;font:700 15px system-ui,sans-serif;cursor:pointer;' }, 'Sign in');
 
   const form = el('form', { novalidate: '', style: 'background:#fff;border-radius:18px;padding:28px;width:min(92vw,380px);box-shadow:0 20px 60px rgba(0,0,0,.35);' },
-    el('h1', { style: 'margin:0 0 4px;font:800 22px system-ui,sans-serif;color:#064e3b;' }, 'Elimu Hub'),
-    el('p', { style: 'margin:0 0 18px;font:14px system-ui,sans-serif;color:#475569;' }, 'Sign in to continue'),
+    el('h1', { style: 'margin:0 0 4px;font:800 22px system-ui,sans-serif;color:#064e3b;' }, PORTAL ? 'Student and Parent Portal' : 'Elimu Hub'),
+    el('p', { style: 'margin:0 0 18px;font:14px system-ui,sans-serif;color:#475569;' }, PORTAL ? 'Sign in with the username and password from your school. First time? Use the temporary password you were given and you will be asked to choose your own. Forgot it? Ask the school office.' : 'Sign in to continue'),
     el('label', { for: 'elimu-user', style: LABEL }, 'Username'), user,
     el('label', { for: 'elimu-pass', style: LABEL }, 'Password'), pass,
     codeWrap, keyBox, msg, button);
@@ -74,6 +75,33 @@
         `${m ? m.tenant_name : 'Your school'}'s monthly subscription ${until ? 'ended on ' + until : 'has not been activated'}. Access is paused for everyone at the school.`),
       el('p', { style: 'margin:0 0 16px;font:600 14px system-ui,sans-serif;color:#0f172a;' },
         `Renew with KES ${fee} per month. Once your payment is recorded, access returns right away.`),
+      el('button', { type: 'button', style: 'width:100%;padding:12px;border:0;border-radius:10px;background:#065f46;color:#fff;font:700 15px system-ui,sans-serif;cursor:pointer;', onclick: () => api.logout() }, 'Sign out'));
+    overlay.style.display = 'flex';
+  }
+
+  // the platform owner may look at the Elimu Library Store (a shop), never at a school's records
+  function ownerMode() {
+    const apply = () => {
+      document.querySelectorAll('.nav-btn').forEach((b) => { if (b.dataset.mod !== 'library') b.style.display = 'none'; });
+      const rs = document.getElementById('global-role-select'); if (rs && rs.parentElement) rs.parentElement.style.display = 'none';
+      ['global-grade-sync', 'global-tenant-select'].forEach((id) => { const x = document.getElementById(id); if (x) x.style.display = 'none'; });
+      if (typeof window.switchModule === 'function') window.switchModule('library');
+    };
+    apply(); setTimeout(apply, 400); setTimeout(apply, 1500);   // buttons added by other screens appear a moment later
+  }
+
+  // signed in but not part of any school: a platform administrator, or a person not yet added to a school
+  function showNoSchool(admin) {
+    keyBox.style.display = 'none'; codeWrap.style.display = 'none';
+    const h = { style: 'margin:0 0 8px;font:800 22px system-ui,sans-serif;color:#064e3b;' };
+    const p = { style: 'margin:0 0 12px;font:14px system-ui,sans-serif;color:#334155;line-height:1.5;' };
+    form.replaceChildren(
+      el('h1', h, admin ? 'Platform administrator' : 'No school linked yet'),
+      el('p', p, admin
+        ? 'You are signed in as the platform owner. School records (learners, fees, marks) are private to each school, so they are not shown here.'
+        : 'Your login is not linked to a school yet. Ask your school principal to add you, then sign in again.'),
+      admin ? el('p', { style: 'margin:0 0 16px;font:600 14px system-ui,sans-serif;color:#0f172a;line-height:1.5;' },
+        'Use your private admin address to add schools, record subscription payments and open the platform console.') : '',
       el('button', { type: 'button', style: 'width:100%;padding:12px;border:0;border-radius:10px;background:#065f46;color:#fff;font:700 15px system-ui,sans-serif;cursor:pointer;', onclick: () => api.logout() }, 'Sign out'));
     overlay.style.display = 'flex';
   }
@@ -115,11 +143,13 @@
     if (r.data.must_change_password) { overlay.style.display = 'none'; showChangePassword(true, () => afterLogin()); return true; }
     const all = r.data.memberships || [];
     const first = all.find((m) => m.subscription_active) || null;
-    if (all.length && !first) { showExpired(all[0]); return true; }  // every school this user belongs to is unpaid
+    if (all.length && !first) { showExpired(all[0]); return true; }
+    if (!all.length && !r.data.platform_admin) { showNoSchool(false); return true; }   // no school: never show the sample screens  // every school this user belongs to is unpaid
     api.tenantId = first ? first.tenant_id : null;
     api.role = first ? first.role : null;
     overlay.style.display = 'none';
     renderBadge(first);
+    if (!all.length) ownerMode();   // platform owner: the shop only, no school screens
     document.dispatchEvent(new CustomEvent('elimu:signed-in', { detail: { me: api.me, tenantId: api.tenantId, role: api.role } }));
     return true;
   }
@@ -168,9 +198,16 @@
   // ---------------------------------------------------------------- signed-in badge
   const badge = el('div', { id: 'elimu-badge', style: 'display:none;position:fixed;right:12px;bottom:12px;z-index:9000;align-items:center;gap:10px;padding:8px 12px;background:#064e3b;color:#fff;border-radius:999px;font:600 12px system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.3);' });
   function renderBadge(m) {
-    const label = m ? `${api.me.username} · ${m.tenant_name} · ${m.role}` : `${api.me.username} · no school`;
+    const label = m ? `${api.me.username} · ${m.tenant_name} · ${m.role}` : `${api.me.username} · ${api.me.platform_admin ? 'platform owner' : 'no school'}`;
     badge.replaceChildren(el('span', {}, label), el('button', { type: 'button', style: 'border:0;border-radius:999px;padding:4px 10px;background:#fff;color:#064e3b;font:700 12px system-ui,sans-serif;cursor:pointer;', onclick: () => showChangePassword(false) }, 'Change password'), el('button', { type: 'button', style: 'border:0;border-radius:999px;padding:4px 10px;background:#fbbf24;color:#451a03;font:700 12px system-ui,sans-serif;cursor:pointer;', onclick: api.logout }, 'Sign out'));
     badge.style.display = 'flex';
+    if (window.innerWidth < 640) {   // phones: a slim full-width bar that never hides the page's last lines
+      const short = m ? `${api.me.username} · ${m.role}` : api.me.username;
+      badge.firstChild.textContent = short;
+      badge.firstChild.style.cssText = 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+      badge.style.left = '8px'; badge.style.right = '8px'; badge.style.bottom = '8px'; badge.style.gap = '6px'; badge.style.borderRadius = '16px';
+      document.body.style.paddingBottom = '64px';
+    }
   }
 
   api.logout = async () => {
@@ -875,7 +912,7 @@
       tr.append(mkEl('td', 'py-2 px-3 font-mono font-extrabold', x.overall ? `${x.overall.percent}% ${x.overall.level}` : '-'));
       tbody.append(tr);
     });
-    table.append(thead, tbody); rpe.body.replaceChildren(table);
+    table.append(thead, tbody); const rwrap = mkEl('div', 'overflow-x-auto border border-slate-200 rounded-xl'); rwrap.append(table); rpe.body.replaceChildren(rwrap);
   }
 
   document.addEventListener('elimu:signed-in', () => { initReport(); });
@@ -1006,6 +1043,19 @@
   const chip = (txt, bg, fg) => { const s = mkEl('span', 'px-2.5 py-1 rounded-lg font-bold text-[11px]', txt); s.style.background = bg; s.style.color = fg; return s; };
   const statCard = (label, big, small) => { const d = mkEl('div', 'p-3.5 rounded-2xl bg-slate-50 border border-slate-200'); d.append(mkEl('p', 'text-[11px] font-bold text-slate-500', label), mkEl('p', 'text-xl font-extrabold text-slate-900 font-mono mt-0.5', big), mkEl('p', 'text-[11px] text-slate-500', small || '')); return d; };
   const block = (title, ...kids) => { const d = mkEl('div', 'p-4 rounded-xl border border-slate-200 space-y-1 text-xs'); d.append(mkEl('p', 'text-sm font-extrabold text-slate-900', title), ...kids); return d; };
+  // a proper table: headers + rows of cells (text or elements). Scrolls sideways inside its own box on a phone.
+  const dTable = (headers, rows, empty) => {
+    const wrap = mkEl('div', 'overflow-x-auto border border-slate-200 rounded-xl');
+    if (!rows.length) { wrap.append(mkEl('p', 'p-3 text-xs text-slate-500', empty || 'Nothing to show yet.')); return wrap; }
+    const t = mkEl('table', 'w-full text-left border-collapse text-xs');
+    const hr = mkEl('tr', 'bg-slate-50 text-[11px] font-bold uppercase text-slate-500 border-b border-slate-200');
+    headers.forEach((h) => hr.append(mkEl('th', 'py-2 px-3 whitespace-nowrap', h)));
+    const th = mkEl('thead'); th.append(hr);
+    const tb = mkEl('tbody', 'divide-y divide-slate-100');
+    rows.forEach((r) => { const tr = mkEl('tr', r.cls || ''); (r.cells || r).forEach((c, i) => { const td = mkEl('td', 'py-2 px-3 align-top' + (r.mono && r.mono.includes(i) ? ' font-mono' : '')); if (c instanceof Node) td.append(c); else td.textContent = c == null ? '' : String(c); tr.append(td); }); tb.append(tr); });
+    t.append(th, tb); wrap.append(t); return wrap;
+  };
+  const dBtns = (...b) => { const s = mkEl('span', 'flex flex-wrap gap-1.5'); s.append(...b); return s; };
   const line = (a, b, cls = '') => { const d = mkEl('div', 'flex flex-wrap justify-between gap-2 border-b border-slate-100 py-1 ' + cls); d.append(mkEl('span', 'font-semibold text-slate-700', a), mkEl('span', 'font-mono', b)); return d; };
 
   function buildPrincipal() {
@@ -1085,29 +1135,29 @@
     out.push(attention);
 
     const rc = block(`Roll-call today (${d.today})`);
-    d.roll_call.classes.forEach((c) => rc.append(line(`${c.grade} ${c.stream} · ${c.class_teacher}`, c.submitted ? `${c.present} present · ${c.absent} absent · ${c.late} late · ${c.excused} excused` : 'not taken yet', c.submitted ? '' : 'text-rose-700')));
-    if (!d.roll_call.classes.length) rc.append(mkEl('p', 'text-slate-500', 'No learners enrolled yet.'));
+    rc.append(dTable(['Class', 'Class teacher', 'Present', 'Absent', 'Late', 'Excused', 'Status'],
+      d.roll_call.classes.map((c) => ({ cells: [`${c.grade} ${c.stream}`, c.class_teacher, c.submitted ? c.present : '-', c.submitted ? c.absent : '-', c.submitted ? c.late : '-', c.submitted ? c.excused : '-', c.submitted ? 'Done' : 'not taken yet'], cls: c.submitted ? '' : 'text-rose-700' })),
+      'No learners enrolled yet.'));
     out.push(rc);
 
-    const fe = block(`Fees, Term ${d.term} ${d.year}`, line('Charged', kesP(d.fees.charged)), line('Collected', kesP(d.fees.collected)), line('Outstanding', kesP(d.fees.outstanding), 'font-bold'));
-    if (d.fees.top_balances.length) { fe.append(mkEl('p', 'font-bold text-slate-700 pt-2', 'Largest balances')); d.fees.top_balances.forEach((b) => fe.append(line(`${b.name} · ${b.grade}`, kesP(b.balance)))); }
+    const fe = block(`Fees, Term ${d.term} ${d.year}`,
+      dTable(['Charged', 'Collected', 'Outstanding'], [{ cells: [kesP(d.fees.charged), kesP(d.fees.collected), kesP(d.fees.outstanding)], mono: [0, 1, 2] }]));
+    if (d.fees.top_balances.length) {
+      fe.append(mkEl('p', 'font-bold text-slate-700 pt-2', 'Largest balances'),
+        dTable(['Learner', 'Adm no', 'Grade', 'Balance'], d.fees.top_balances.map((b) => ({ cells: [b.name, b.admission_number || '', b.grade, kesP(b.balance)], mono: [3] }))));
+    }
     out.push(fe);
 
-    const lv = block('Learners by grade'); d.people.by_grade.forEach((g) => lv.append(line(g.grade, String(g.n)))); out.push(lv);
-    const sub = block('Subscription payments', line('Monthly fee', kesP(sc.monthly_fee)));
-    sc.payments.forEach((p) => sub.append(line(`${p.receipt} · paid until ${p.until}`, kesP(p.amount)))); out.push(sub);
+    const lv = block('Learners by grade', dTable(['Grade', 'Learners'], d.people.by_grade.map((g) => [g.grade, g.n]))); out.push(lv);
+    const sub = block('Subscription payments', mkEl('p', 'text-slate-600', `Monthly fee: ${kesP(sc.monthly_fee)}`),
+      dTable(['Receipt', 'Paid until', 'Amount'], sc.payments.map((p) => ({ cells: [p.receipt, p.until, kesP(p.amount)], mono: [0, 2] })), 'No payments yet.')); out.push(sub);
     pr.body.replaceChildren(...out);
   }
 
   async function loadPrincipalStaff() {
     const d = await pget('/api/v1/principal/staff/'); if (!d) return;
-    const rows = d.results.map((s) => {
-      const b = block(`${s.name || s.username} · ${s.role_name}${s.active ? '' : ' (inactive)'}`, line('Username', s.username), line('Last sign-in', dayName(s.last_login)));
-      if (s.class_teacher_of.length) b.append(line('Class teacher of', s.class_teacher_of.join(', ')));
-      if (s.teaches.length) b.append(line('Teaches', s.teaches.join('; ')));
-      return b;
-    });
-    pr.body.replaceChildren(...(rows.length ? rows : [mkEl('p', 'text-xs text-slate-500', 'No staff yet.')]));
+    pr.body.replaceChildren(dTable(['Name', 'Username', 'Role', 'Status', 'Last sign-in', 'Class teacher of', 'Teaches'],
+      d.results.map((s) => [s.name || s.username, s.username, s.role_name, s.active ? 'Active' : 'Inactive', dayName(s.last_login), s.class_teacher_of.join(', ') || '-', s.teaches.join('; ') || '-']), 'No staff yet.'));
   }
 
   async function loadPrincipalActivity(more) {
@@ -1118,31 +1168,28 @@
       [['ALL', 'Everything'], ['ATTENDANCE', 'Roll-call'], ['MARKS', 'Marks and competencies'], ['FEES', 'Fees and subscription'], ['ADMISSIONS', 'Admissions'], ['LIBRARY', 'Library and M-Pesa'], ['SECURITY', 'Sign-ins and security']]
         .forEach(([v, n]) => { const o = mkEl('option', '', n); o.value = v; pr.cat.append(o); });
       pr.cat.value = cat; pr.cat.addEventListener('change', () => { pr.before = null; loadPrincipalActivity(false); });
-      pr.list = mkEl('div', 'space-y-1'); pr.moreBtn = mkEl('button', 'px-4 py-2 rounded-xl border border-slate-300 font-bold text-xs cursor-pointer', 'Load older'); pr.moreBtn.type = 'button';
+      pr.list = mkEl('div', ''); pr.moreBtn = mkEl('button', 'px-4 py-2 rounded-xl border border-slate-300 font-bold text-xs cursor-pointer', 'Load older'); pr.moreBtn.type = 'button';
       pr.moreBtn.addEventListener('click', () => loadPrincipalActivity(true));
       pr.body.replaceChildren(pr.cat, pr.list, pr.moreBtn);
     }
-    const items = d.results.map((r) => {
-      const detail = Object.entries(r.details || {}).map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · ');
-      const row = mkEl('div', 'px-3 py-1.5 rounded-lg border border-slate-200 text-xs');
-      row.append(mkEl('p', 'font-bold text-slate-800', `${new Date(r.at).toLocaleString('en-KE')} · ${r.who} · ${r.action}`), mkEl('p', 'text-slate-500', `${r.object}${detail ? ' · ' + detail : ''}`));
-      return row;
-    });
-    if (more) pr.list.append(...items); else pr.list.replaceChildren(...(items.length ? items : [mkEl('p', 'text-xs text-slate-500', 'No activity in this category yet.')]));
+    pr.rows = more ? (pr.rows || []).concat(d.results) : d.results;
+    pr.list.replaceChildren(dTable(['When', 'Who', 'Action', 'Record', 'Details'], pr.rows.map((r) => [new Date(r.at).toLocaleString('en-KE'), r.who, r.action, r.object,
+      Object.entries(r.details || {}).map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · ')]), 'No activity in this category yet.'));
     pr.before = d.next_before; pr.moreBtn.style.display = d.next_before ? '' : 'none';
   }
 
   async function loadPrincipalSms() {
     const d = await pget('/api/v1/principal/sms/'); if (!d) return;
-    const rows = d.results.map((s) => { const b = block(`${s.date} · ${s.learner} · ${s.status_name}`, mkEl('p', 'text-slate-600', s.message)); if (s.error) b.append(mkEl('p', 'text-rose-700 font-semibold', s.error)); return b; });
-    pr.body.replaceChildren(...(rows.length ? rows : [mkEl('p', 'text-xs text-slate-500', 'No SMS have been queued yet.')]));
+    pr.body.replaceChildren(dTable(['Date', 'Learner', 'Type', 'Status', 'Message', 'Problem'],
+      d.results.map((x) => [x.date, x.learner, x.kind, x.status_name, x.message, x.error || '']), 'No SMS have been queued yet.'));
   }
 
   async function loadPrincipalLearners() {
     const d = await pget('/api/v1/principal/learners/'); if (!d) return;
     const search = mkInput('search', MFIELD, { placeholder: 'Search name or admission number' }); search.style.width = '260px';
-    const list = mkEl('div', 'space-y-1');
-    const draw = (rows) => list.replaceChildren(...rows.map((l) => line(`${l.full_name} · ${l.admission_number} · ${l.grade} ${l.stream}`, `${l.guardian} ${l.guardian_phone}${l.parent_login ? ' · parent login' : ''}`)));
+    const list = mkEl('div', '');
+    const draw = (rows) => list.replaceChildren(dTable(['Adm no', 'Learner', 'Class', 'Guardian', 'Guardian phone', 'Parent login'],
+      rows.map((l) => [l.admission_number, l.full_name, `${l.grade} ${l.stream}`, l.guardian, l.guardian_phone, l.parent_login ? 'Yes' : 'No']), 'No learners found.'));
     draw(d.results);
     let t = null;
     search.addEventListener('input', () => { clearTimeout(t); t = setTimeout(async () => { const r = await api.request('/api/v1/principal/learners/?q=' + encodeURIComponent(search.value.trim())); if (r.ok) draw(r.data.results); }, 300); });
@@ -1172,16 +1219,14 @@
 
     // class teachers
     const ct = block('Class teachers (they take the roll-call and rate competencies)');
-    d.class_teachers.forEach((c) => ct.append(mgRow(`${c.grade} ${c.stream}: ${c.name}`, mgBtn('Remove', () => { if (confirm(`Remove ${c.name} as class teacher of ${c.grade} ${c.stream}?`)) mgDo(`class-teachers/${c.id}/`, { method: 'DELETE' }, 'Removed.'); }, true))));
-    if (!d.class_teachers.length) ct.append(mkEl('p', 'text-slate-500', 'No class teachers assigned yet.'));
+    ct.append(dTable(['Class', 'Class teacher', ''], d.class_teachers.map((c) => [`${c.grade} ${c.stream}`, c.name, dBtns(mgBtn('Remove', () => { if (confirm(`Remove ${c.name} as class teacher of ${c.grade} ${c.stream}?`)) mgDo(`class-teachers/${c.id}/`, { method: 'DELETE' }, 'Removed.'); }, true))]), 'No class teachers assigned yet.'));
     const ctC = mgSelect(d.classes.map(mgClass), 'Class'), ctT = mgSelect(d.teachers.map((t) => [t.username, t.name]), 'Teacher');
     ct.append(mgForm(ctC, ctT, mgBtn('Assign', () => { if (!ctC.value || !ctT.value) return showToast('Choose a class and a teacher.', 'danger'); const [g, s] = ctC.value.split('|'); mgDo('class-teachers/', { json: { username: ctT.value, grade: g, stream: s } }, 'Class teacher assigned.'); })));
     out.push(ct);
 
     // subjects and subject teachers
     const st = block('Subject teachers (they enter marks for their subject and class)');
-    d.subject_teachers.forEach((a) => st.append(mgRow(`${a.subject} · ${a.grade} ${a.stream}: ${a.name}`, mgBtn('Remove', () => { if (confirm(`Remove ${a.name} from ${a.subject}, ${a.grade} ${a.stream}?`)) mgDo(`subject-teachers/${a.id}/`, { method: 'DELETE' }, 'Removed.'); }, true))));
-    if (!d.subject_teachers.length) st.append(mkEl('p', 'text-slate-500', 'No subject teachers assigned yet.'));
+    st.append(dTable(['Subject', 'Class', 'Teacher', ''], d.subject_teachers.map((a) => [a.subject, `${a.grade} ${a.stream}`, a.name, dBtns(mgBtn('Remove', () => { if (confirm(`Remove ${a.name} from ${a.subject}, ${a.grade} ${a.stream}?`)) mgDo(`subject-teachers/${a.id}/`, { method: 'DELETE' }, 'Removed.'); }, true))]), 'No subject teachers assigned yet.'));
     const sS = mgSelect(d.subjects.map((s) => [s.id, s.name]), 'Subject'), sC = mgSelect(d.classes.map(mgClass), 'Class'), sT = mgSelect(d.teachers.map((t) => [t.username, t.name]), 'Teacher');
     st.append(mgForm(sS, sC, sT, mgBtn('Assign', () => { if (!sS.value || !sC.value || !sT.value) return showToast('Choose a subject, a class and a teacher.', 'danger'); const [g, s] = sC.value.split('|'); mgDo('subject-teachers/', { json: { username: sT.value, subject_id: Number(sS.value), grade: g, stream: s } }, 'Subject teacher assigned.'); })));
     const newSub = mkInput('text', MFIELD + ' text-xs', { placeholder: 'New subject, e.g. Mathematics', maxLength: 64 });
@@ -1189,40 +1234,46 @@
     out.push(st);
 
     // accounts
-    const ac = block('People and accounts');
-    d.accounts.filter((a) => a.role !== 'PRINCIPAL').forEach((a) => {
-      const acts = [mgBtn('Reset password', () => { if (confirm(`Make a new temporary password for ${a.name}?`)) resetPw(a.username); }, true),
-        mgBtn(a.active ? 'Switch off' : 'Switch on', () => { if (confirm(`${a.active ? 'Switch off' : 'Switch on'} access for ${a.name}?`)) mgDo(`users/${encodeURIComponent(a.username)}/${a.active ? 'deactivate' : 'activate'}/`, { json: {} }, a.active ? 'Access switched off.' : 'Access switched on.'); }, a.active)];
-      ac.append(mgRow(`${a.name} (${a.username}) · ${a.role_name}${a.active ? '' : ' · OFF'}`, ...acts));
-    });
+    const people = d.accounts.filter((a) => a.role !== 'PRINCIPAL');
+    const onOff = (a) => mgBtn(a.active ? 'Switch off' : 'Switch on', () => { if (confirm(`${a.active ? 'Switch off' : 'Switch on'} access for ${a.name}?`)) mgDo(`users/${encodeURIComponent(a.username)}/${a.active ? 'deactivate' : 'activate'}/`, { json: {} }, a.active ? 'Access switched off.' : 'Access switched on.'); }, a.active);
+    const editBtn = (a) => mgBtn('Edit', () => editPerson(a));
+    const resetBtn = (a) => mgBtn('Reset password', () => { if (confirm(`Make a new temporary password for ${a.name}?`)) resetPw(a.username); }, true);
+    const removeBtn = (a) => mgBtn('Remove', () => { if (confirm(`Remove ${a.name} (${a.username}) from your school?\n\nTheir class and subject assignments${a.role === 'PARENT' ? ' and child links' : ''} are deleted and they can no longer sign in. Marks and records they made are kept.`)) mgDo(`users/${encodeURIComponent(a.username)}/remove/`, { json: {} }, 'Removed from your school.'); }, true);
+    const lastIn = (a) => (a.last_login ? dayName(a.last_login) : 'never');
+
+    // staff: teachers, heads of department, bursar, admissions officers
+    const ac = block('Staff accounts (teachers, bursar, admissions)');
+    const staff = people.filter((a) => a.role !== 'PARENT');
+    ac.append(dTable(['Name', 'Username', 'Role', 'Status', 'Last sign-in', 'Actions'],
+      staff.map((a) => ({ cells: [a.name, a.username, a.role_name, a.active ? 'Active' : 'OFF', lastIn(a), dBtns(editBtn(a), resetBtn(a), onOff(a), removeBtn(a))], cls: a.active ? '' : 'text-slate-400' })), 'No staff accounts yet.'));
     const u = mkInput('text', MFIELD + ' text-xs', { placeholder: 'username', maxLength: 30 }), f = mkInput('text', MFIELD + ' text-xs', { placeholder: 'First name', maxLength: 60 }),
       l = mkInput('text', MFIELD + ' text-xs', { placeholder: 'Last name', maxLength: 60 }), ro = mgSelect(d.creatable_roles.map((r) => [r.value, r.name]), 'Role');
-    ac.append(mkEl('p', 'font-bold text-slate-700 pt-2', 'Create a new account'), mgForm(u, f, l, ro, mgBtn('Create', async () => {
+    ac.append(mkEl('p', 'font-bold text-slate-700 pt-2', 'Create a new account (staff or parent)'), mgForm(u, f, l, ro, mgBtn('Create', async () => {
       const r = await api.request(`${MG}/users/`, { json: { username: u.value.trim(), first_name: f.value.trim(), last_name: l.value.trim(), role: ro.value } });
       if (!r.ok) return showToast('Not created: ' + errorText(r), 'danger');
       showSecret(`Account created for ${u.value.trim()}`, r.data.username, r.data.temporary_password); await loadPrincipalManage();
     })));
     out.push(ac);
 
-    // parent links
+    // parents: their own table, with their children
     const pl = block('Parents and their children');
-    const parents = d.accounts.filter((a) => a.role === 'PARENT');
-    parents.forEach((p) => {
-      pl.append(mkEl('p', 'font-bold text-slate-800 pt-2', `${p.name} (${p.username})`));
-      p.children.forEach((c) => pl.append(mgRow(`${c.learner} · ${c.admission_number}${c.relationship ? ' · ' + c.relationship : ''}`, mgBtn('Unlink', () => { if (confirm(`Unlink ${c.learner} from ${p.name}?`)) mgDo(`parent-links/${c.link_id}/`, { method: 'DELETE' }, 'Unlinked.'); }, true))));
-      if (!p.children.length) pl.append(mkEl('p', 'text-slate-500', 'No child linked yet.'));
-    });
-    if (!parents.length) pl.append(mkEl('p', 'text-slate-500', 'No parent accounts yet. Create one above with the role Parent / Guardian.'));
+    const parents = people.filter((a) => a.role === 'PARENT');
+    pl.append(dTable(['Name', 'Username', 'Status', 'Last sign-in', 'Children', 'Actions'], parents.map((p) => {
+      const kids = mkEl('div', 'space-y-1');
+      p.children.forEach((c) => { const r = mkEl('div', 'flex flex-wrap items-center gap-1.5'); r.append(mkEl('span', '', `${c.learner} · ${c.admission_number}${c.relationship ? ' · ' + c.relationship : ''}`),
+        mgBtn('Unlink', () => { if (confirm(`Unlink ${c.learner} from ${p.name}?`)) mgDo(`parent-links/${c.link_id}/`, { method: 'DELETE' }, 'Unlinked.'); }, true)); kids.append(r); });
+      if (!p.children.length) kids.append(mkEl('span', 'text-slate-500', 'No child linked yet'));
+      return { cells: [p.name, p.username, p.active ? 'Active' : 'OFF', lastIn(p), kids, dBtns(editBtn(p), resetBtn(p), onOff(p), removeBtn(p))], cls: p.active ? '' : 'text-slate-400' };
+    }), 'No parent accounts yet. Create one above with the role Parent / Guardian.'));
     const pP = mgSelect(parents.map((p) => [p.username, p.name]), 'Parent'), pA = mkInput('text', MFIELD + ' text-xs', { placeholder: 'Child admission no', maxLength: 32 }), pR = mkInput('text', MFIELD + ' text-xs', { placeholder: 'Relationship, e.g. Mother', maxLength: 40 });
     pl.append(mkEl('p', 'font-bold text-slate-700 pt-2', 'Link a parent to a child'), mgForm(pP, pA, pR, mgBtn('Link', () => { if (!pP.value || !pA.value.trim()) return showToast('Choose a parent and type the admission number.', 'danger'); mgDo('parent-links/', { json: { username: pP.value, admission_number: pA.value.trim(), relationship: pR.value.trim() } }, 'Linked.'); })));
     out.push(pl);
 
     // learner logins
     const ll = block('Learner logins');
-    (d.learner_accounts || []).forEach((a) => ll.append(mgRow(`${a.name} (${a.username}) · ${a.grade} ${a.stream}${a.active ? '' : ' · OFF'}`,
-      mgBtn('Reset password', () => { if (confirm(`Make a new temporary password for ${a.name}?`)) resetPw(a.username); }),
-      mgBtn(a.active ? 'Switch off' : 'Switch on', () => { if (confirm(`${a.active ? 'Switch off' : 'Switch on'} access for ${a.name}?`)) mgDo(`users/${encodeURIComponent(a.username)}/${a.active ? 'deactivate' : 'activate'}/`, { json: {} }, a.active ? 'Access switched off.' : 'Access switched on.'); }, a.active))));
-    if (!(d.learner_accounts || []).length) ll.append(mkEl('p', 'text-slate-500', 'No learner has a login yet.'));
+    ll.append(dTable(['Learner', 'Username', 'Class', 'Status', 'Actions'], (d.learner_accounts || []).map((a) => [a.name, a.username, `${a.grade} ${a.stream}`, a.active ? 'Active' : 'OFF',
+      dBtns(mgBtn('Reset password', () => { if (confirm(`Make a new temporary password for ${a.name}?`)) resetPw(a.username); }, true),
+        mgBtn(a.active ? 'Switch off' : 'Switch on', () => { if (confirm(`${a.active ? 'Switch off' : 'Switch on'} access for ${a.name}?`)) mgDo(`users/${encodeURIComponent(a.username)}/${a.active ? 'deactivate' : 'activate'}/`, { json: {} }, a.active ? 'Access switched off.' : 'Access switched on.'); }, a.active))]), 'No learner has a login yet.'));
     const lA = mkInput('text', MFIELD + ' text-xs', { placeholder: 'Admission number', maxLength: 32 }), lU = mkInput('text', MFIELD + ' text-xs', { placeholder: 'Username (optional)', maxLength: 30 });
     ll.append(mkEl('p', 'font-bold text-slate-700 pt-2', 'Give a learner a login'), mkEl('p', 'text-slate-500', 'With a login a learner sees their class timetable and notices, and can join e-Clash quizzes. The username is the admission number unless you type another.'),
       mgForm(lA, lU, mgBtn('Create login', async () => {
@@ -1233,6 +1284,21 @@
       })));
     out.push(ll);
     pr.body.replaceChildren(...out);
+  }
+
+  // edit a person's name (the username cannot change)
+  function editPerson(a) {
+    const parts = (a.name || '').split(' ');
+    const first = mkInput('text', MFIELD + ' text-xs', { placeholder: 'First name', maxLength: 60 }), last = mkInput('text', MFIELD + ' text-xs', { placeholder: 'Last name', maxLength: 60 });
+    first.value = parts[0] || ''; last.value = parts.slice(1).join(' ');
+    const box = mkEl('div', 'p-4 rounded-xl border-2 border-emerald-700 bg-emerald-50 space-y-2 text-xs');
+    box.append(mkEl('p', 'font-extrabold text-emerald-900', `Edit ${a.username}`), mkEl('p', 'text-slate-600', 'You can correct the name. The username stays the same.'),
+      mgForm(first, last, mgBtn('Save', async () => {
+        const r = await api.request(`${MG}/users/${encodeURIComponent(a.username)}/rename/`, { json: { first_name: first.value.trim(), last_name: last.value.trim() } });
+        if (!r.ok) return showToast('Not saved: ' + errorText(r), 'danger');
+        showToast('Name updated.', 'success'); await loadPrincipalManage();
+      }), mgBtn('Cancel', () => box.remove(), true)));
+    pr.body.prepend(box); box.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   async function resetPw(username) {
@@ -1692,8 +1758,31 @@
   const TTU = '/api/v1/timetable';
   const tt = { mounted: false, tab: 'class' };
 
+  // phones: a family member or teacher reading the week sees one day at a time instead of a five-column table
+  function ttDayView(data, o) {
+    const wrap = mkEl('div', 'space-y-2'); const bar = mkEl('div', 'flex gap-1'); const list = mkEl('div', 'space-y-1.5');
+    const today = new Date().getDay(); let cur = today >= 1 && today <= data.days.length ? today : 1;
+    const used = Math.max(8, ...data.slots.map((s) => s.period));
+    const draw = () => {
+      [...bar.children].forEach((b, i) => { b.style.background = i + 1 === cur ? '#065f46' : '#fff'; b.style.color = i + 1 === cur ? '#fff' : '#334155'; });
+      const rows = [];
+      for (let p = 1; p <= used; p++) {
+        const s = data.slots.find((x) => x.day === cur && x.period === p); if (!s) continue;
+        const pt = (data.period_times || {})[String(p)];
+        const r = mkEl('div', 'flex items-center justify-between gap-2 p-2 rounded-lg bg-emerald-50 border border-emerald-200');
+        const left = mkEl('div', 'text-slate-500 font-bold whitespace-nowrap', `P${p}`); if (pt) left.append(mkEl('span', 'block font-normal text-[10px]', `${pt[0]}-${pt[1]}`));
+        const right = mkEl('div', 'text-right min-w-0'); right.append(mkEl('span', 'block font-bold text-slate-900', s.subject), mkEl('span', 'block text-slate-500', o.showClass ? `${s.grade} ${s.stream}` : s.teacher));
+        r.append(left, right); rows.push(r);
+      }
+      list.replaceChildren(...(rows.length ? rows : [mkEl('p', 'text-slate-500', 'No lessons on this day.')]));
+    };
+    data.days.forEach((d, i) => { const b = mkEl('button', 'flex-1 py-1.5 rounded-lg border border-slate-300 font-bold text-[11px] cursor-pointer', d.slice(0, 3)); b.type = 'button'; b.addEventListener('click', () => { cur = i + 1; draw(); }); bar.append(b); });
+    wrap.append(bar, list); draw(); return wrap;
+  }
+
   function ttGrid(data, opts) {
     const o = opts || {};
+    if (!o.onCell && window.innerWidth < 640) return ttDayView({ ...data, slots: data.slots || [], days: data.days || [] }, o);
     data = { ...data, slots: data.slots || [], days: data.days || [] };
     const used = Math.max(8, ...data.slots.map((s) => s.period), o.minPeriods || 0);
     const bySlot = {}; data.slots.forEach((s) => { bySlot[`${s.day}-${s.period}`] = s; });
@@ -1883,6 +1972,38 @@
 
   document.addEventListener('elimu:signed-in', () => { initLearner(); });
 
+  // ---------------------------------------------------------------- Student and Parent Portal: the link staff share with families
+  const pt = { built: false };
+
+  function buildPortalInfo() {
+    if (pt.built) return;
+    pt.built = true;
+    const container = document.getElementById('mod-records').parentElement;
+    const section = mkEl('section', 'module-panel hidden space-y-6'); section.id = 'mod-portal';
+    const card = mkEl('div', 'bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4');
+    const link = `${location.origin}/?portal=1`;
+    const box = mkEl('div', 'p-3 rounded-xl bg-emerald-50 border border-emerald-200 flex flex-wrap items-center gap-2');
+    const addr = mkEl('code', 'font-mono font-bold text-emerald-900 text-sm break-all', link);
+    box.append(addr, tBtn('Copy link', async () => { try { await navigator.clipboard.writeText(link); showToast('Link copied.', 'success'); } catch (e) { showToast('Select the link and copy it.', 'danger'); } }, 'solid'));
+    const steps = ['Give each parent or learner their username and temporary password. The principal makes them in the Manage tab.',
+      'Share the link above by SMS, WhatsApp or on a printed letter. Parents can save it to their phone home screen.',
+      'On the first sign-in the system asks them to choose their own password (at least 12 characters).',
+      'Parents then see their child\'s results, fee balance, timetable, notices and library. Learners see the same for themselves, and can join e-Clash quizzes.',
+      'If someone forgets their password, the principal resets it in the Manage tab.'];
+    const ol = mkEl('ol', 'list-decimal pl-5 space-y-1 text-xs text-slate-700'); steps.forEach((t) => ol.append(mkEl('li', '', t)));
+    card.append(mkEl('h1', 'text-lg sm:text-xl font-extrabold text-slate-900', 'Student and Parent Portal'),
+      mkEl('p', 'text-xs text-slate-500', 'One simple link for families. It opens a sign-in page written for parents and learners.'), box, mkEl('h2', 'text-sm font-extrabold text-slate-900', 'How families get in'), ol);
+    section.append(card); container.append(section);
+    const nav = document.querySelector('nav.space-y-1');
+    const btn = mkEl('button', 'nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl transition cursor-pointer'); btn.type = 'button'; btn.dataset.mod = 'portal';
+    const ic = mkEl('i', 'w-4 h-4 shrink-0'); ic.setAttribute('data-lucide', 'graduation-cap');
+    const lab = mkEl('span', 'flex items-center gap-2'); lab.append(ic, mkEl('span', '', 'Student & Parent Portal')); btn.append(lab); btn.addEventListener('click', () => window.switchModule('portal'));
+    const lib = nav.querySelector('[data-mod="library"]'); if (lib) lib.after(btn); else nav.append(btn);
+    if (window.lucide && window.lucide.createIcons) window.lucide.createIcons();   // sits right under the Elimu Library Store
+  }
+
+  document.addEventListener('elimu:signed-in', () => { if (api.tenantId && !['PARENT', 'LEARNER'].includes(api.role)) buildPortalInfo(); });
+
   // ---------------------------------------------------------------- notices and circulars (principal posts, parents read)
   const NT = '/api/v1/notices/';
   const nt = { mounted: false };
@@ -1954,6 +2075,84 @@
     if (!rows.length) box.append(mkEl('p', 'text-slate-500', 'No notices at the moment.'));
     rows.forEach((n) => box.append(noticeCard(n)));
   }
+
+  // ---------------------------------------------------------------- M-Pesa fee payments (bursar and principal)
+  const MPF = '/api/v1/fees/mpesa';
+  const mp = { mounted: false };
+
+  function mountMpesa() {
+    if (mp.mounted) return;
+    const host = document.getElementById('mod-admin');
+    if (!host) return;
+    mp.mounted = true;
+    const box = mkEl('div', 'bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3'); box.dataset.live = '1';
+    mp.head = mkEl('div', 'flex flex-wrap items-center gap-2');
+    mp.note = mkEl('p', 'text-xs text-slate-500', '');
+    mp.sim = mkEl('div', 'p-3 rounded-xl border border-amber-300 bg-amber-50 text-xs space-y-2'); mp.sim.style.display = 'none';
+    mp.attn = mkEl('div', 'space-y-2'); mp.recent = mkEl('div', 'space-y-1 text-xs');
+    box.append(mkEl('h1', 'text-lg sm:text-xl font-extrabold text-slate-900', 'M-Pesa Fee Payments'), mp.note, mp.head, mp.sim, mp.attn, mp.recent);
+    // sits under the fees card if it is there, otherwise at the top
+    const fees = host.querySelector(':scope > [data-live="1"]');
+    if (fees) fees.after(box); else host.prepend(box);
+    // the old demo ledger and SMS box carried invented names and amounts
+    const led = document.getElementById('mpesa-ledger-list');
+    const grid = led && led.closest('.grid'); if (grid) grid.style.display = 'none';
+  }
+
+  async function loadMpesa() {
+    const r = await api.request(`${MPF}/inbox/`);
+    if (!r.ok) { mp.note.textContent = errorText(r); return; }
+    const d = r.data;
+    mp.note.textContent = d.configured || d.simulation
+      ? 'Payments to the school\'s paybill or till appear here by themselves. Each one is matched to a learner by the admission number the parent typed as the account number, or by the parent\'s phone number. Anything unclear waits for you below.'
+      : 'The school\'s paybill or till is not connected yet. Ask the platform owner to connect it. Until then, record payments by hand in the fees section above.';
+    mp.head.replaceChildren(...[['Matched', d.counts.MATCHED, 'bg-emerald-100 text-emerald-800'], ['Needs attention', d.counts.UNMATCHED, d.counts.UNMATCHED ? 'bg-rose-100 text-rose-800' : 'bg-slate-100 text-slate-700'], ['Set aside', d.counts.DISMISSED, 'bg-slate-100 text-slate-700']]
+      .map(([n, v, c]) => mkEl('span', `px-2.5 py-1 rounded-lg text-xs font-bold ${c}`, `${n}: ${v}`)));
+    mpSim(d.simulation);
+    const money = (n) => `KES ${Number(n).toLocaleString()}`;
+    mp.attn.replaceChildren(...(d.attention.length ? [mkEl('h2', 'text-sm font-extrabold text-slate-900', 'Needs your attention')] : []), ...d.attention.map((x) => mpAttention(x, money)));
+    mp.recent.replaceChildren(...(d.recent.length ? [mkEl('h2', 'text-sm font-extrabold text-slate-900 pt-2', 'Recent payments')] : []),
+      ...d.recent.map((x) => mkEl('p', 'font-mono' + (x.status === 'DISMISSED' ? ' text-slate-400' : ''), `${new Date(x.paid_at).toLocaleDateString()} · ${x.trans_id} · ${money(x.amount)} · ${x.status === 'MATCHED' ? `${x.learner} (${x.admission_number})` : `set aside: ${x.note}`}`)));
+  }
+
+  function mpAttention(x, money) {
+    const c = mkEl('div', 'p-3 rounded-xl border border-rose-200 bg-rose-50/40 text-xs space-y-2');
+    c.append(mkEl('p', 'font-bold text-slate-900', `${money(x.amount)} · ${x.trans_id} · ${x.payer || 'unknown payer'} ${x.phone}`),
+      mkEl('p', 'text-slate-600', `Account number typed: ${x.bill_ref || '(none)'} · ${new Date(x.paid_at).toLocaleString()}`), mkEl('p', 'text-rose-700 font-semibold', x.note));
+    const adm = mkInput('text', MFIELD + ' text-xs', { placeholder: 'Learner admission no', maxLength: 32, value: x.admission_number || '' });
+    const term = mkEl('select', MFIELD + ' text-xs'); [1, 2, 3].forEach((t) => { const o = mkEl('option', '', `Term ${t}`); o.value = t; term.append(o); });
+    const cur = new Date().getMonth() + 1; term.value = String(cur <= 4 ? 1 : cur <= 8 ? 2 : 3);
+    const msg = mkEl('span', 'text-rose-700 font-semibold');
+    const row = mkEl('div', 'flex flex-wrap items-center gap-2');
+    row.append(adm, term, tBtn('Record payment', async () => {
+      const r = await api.request(`${MPF}/inbox/${x.id}/resolve/`, { json: { admission_number: adm.value.trim(), term: parseInt(term.value, 10), year: new Date().getFullYear() } });
+      if (!r.ok) { msg.textContent = errorText(r); return; }
+      showToast('Payment recorded.', 'success'); loadMpesa(); if (typeof loadFees === 'function') loadFees();
+    }, 'solid'), tBtn('Set aside', async () => {
+      const reason = prompt('Why is this payment being set aside? (for example: refunded to the parent)'); if (!reason) return;
+      const r = await api.request(`${MPF}/inbox/${x.id}/dismiss/`, { json: { reason: reason.trim() } });
+      if (!r.ok) { msg.textContent = errorText(r); return; } loadMpesa();
+    }, 'danger'), msg);
+    c.append(row); return c;
+  }
+
+  function mpSim(on) {
+    mp.sim.style.display = on ? '' : 'none';
+    if (!on || mp.sim.children.length) return;
+    const ref = mkInput('text', MFIELD + ' text-xs', { placeholder: 'Account number (admission no)', maxLength: 40 });
+    const ph = mkInput('text', MFIELD + ' text-xs', { placeholder: 'Parent phone, e.g. 0712345678', maxLength: 20 });
+    const amt = mkInput('number', MFIELD + ' text-xs', { placeholder: 'Amount KES', min: 1 });
+    const msg = mkEl('span', 'font-semibold');
+    const row = mkEl('div', 'flex flex-wrap items-center gap-2');
+    row.append(ref, ph, amt, tBtn('Simulate a payment', async () => {
+      const r = await api.request(`${MPF}/simulate/`, { json: { bill_ref: ref.value.trim(), msisdn: ph.value.trim(), amount: amt.value } });
+      msg.style.color = r.ok ? '#047857' : '#be123c'; msg.textContent = r.ok ? (r.data.status === 'MATCHED' ? `Recorded for ${r.data.learner}.` : `Waiting for you: ${r.data.note}`) : errorText(r);
+      if (r.ok) { loadMpesa(); if (typeof loadFees === 'function') loadFees(); }
+    }, 'solid'), msg);
+    mp.sim.append(mkEl('p', 'font-extrabold text-amber-900', 'Test mode: pretend a parent paid'), mkEl('p', 'text-amber-900', 'This runs through the same matching as a real M-Pesa payment, but no money moves.'), row);
+  }
+
+  document.addEventListener('elimu:signed-in', () => { if (api.tenantId && ['BURSAR', 'PRINCIPAL'].includes(api.role)) { mountMpesa(); if (mp.mounted) loadMpesa(); } });
 
   // ---------------------------------------------------------------- e-Admin: school fees for the bursar and principal
   const GRADES = ['PP1', 'PP2', 'Grade 1', 'Grade 2', 'Grade 3', 'Grade 4', 'Grade 5', 'Grade 6', 'Grade 7', 'Grade 8', 'Grade 9', 'Grade 10', 'Grade 11', 'Grade 12'];

@@ -79,6 +79,7 @@ class RedactSecretsFilter(logging.Filter):
 
     PATTERNS = [
         (re.compile(r"(/store/mpesa/callback/)[^/\s\"']+"), r"\1[REDACTED]"),
+        (re.compile(r"(/fees/mpesa/confirm/)[^/\s\"']+"), r"\1[REDACTED]"),
         (re.compile(r"(/protected-files/)[^/\s\"']+"), r"\1[REDACTED]"),
         (re.compile(r"(/store/download/)[^/\s\"']+"), r"\1[REDACTED]"),
     ]

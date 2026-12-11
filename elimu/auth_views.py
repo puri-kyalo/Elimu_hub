@@ -128,6 +128,7 @@ class MeView(APIView):
             "username": request.user.get_username(),
             "otp_verified": bool(verified and verified()),
             "must_change_password": PasswordFlag.objects.filter(user=request.user, must_change=True).exists(),
+            "platform_admin": bool(request.user.is_superuser or request.user.is_staff),
             "memberships": [
                 {
                     "tenant_id": str(m.tenant_id), "tenant_name": m.tenant.name, "role": m.role,

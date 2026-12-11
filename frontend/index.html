@@ -74,19 +74,19 @@
         <option value="Laikipia Hills Senior & JSS • KNEC 20408831">Laikipia Hills Senior &amp; JSS • KNEC 20408831</option>
       </select>
 
-      <select id="global-term-select" onchange="onGlobalTermChange()" aria-label="Academic Term" class="hidden sm:block bg-emerald-900/90 border border-emerald-700 text-amber-300 font-bold text-xs rounded-xl px-2 py-1.5 focus:outline-none cursor-pointer">
+      <select id="global-term-select" onchange="onGlobalTermChange()" aria-label="Academic Term" class="max-w-[5.5rem] sm:max-w-none bg-emerald-900/90 border border-emerald-700 text-amber-300 font-bold text-xs rounded-xl px-2 py-1.5 focus:outline-none cursor-pointer">
         <option value="Term 1">Term 1 (2026)</option>
         <option value="Term 2">Term 2 (2026)</option>
         <option value="Term 3" selected>Term 3 (2026)</option>
       </select>
 
       <!-- Global Grade Quick-Sync Filter (All 14 Grades PP1–Grade 12) -->
-      <select id="global-grade-sync" onchange="onGlobalGradeSync(this.value)" aria-label="Global Grade Quick-Sync" class="bg-emerald-900/90 border border-emerald-600 text-white font-bold text-xs rounded-xl px-2 py-1.5 focus:outline-none cursor-pointer">
+      <select id="global-grade-sync" onchange="onGlobalGradeSync(this.value)" aria-label="Global Grade Quick-Sync" class="hidden md:block bg-emerald-900/90 border border-emerald-600 text-white font-bold text-xs rounded-xl px-2 py-1.5 focus:outline-none cursor-pointer">
         <option value="ALL">All Grades (PP1–G12)</option>
       </select>
 
       <!-- Interactive RBAC Role Switcher -->
-      <div class="flex items-center gap-1 bg-emerald-900 border border-amber-400/50 rounded-xl px-2 py-1">
+      <div class="hidden sm:flex items-center gap-1 bg-emerald-900 border border-amber-400/50 rounded-xl px-2 py-1">
         <span class="text-[10px] font-bold uppercase text-amber-300 hidden md:inline">Role:</span>
         <select id="global-role-select" onchange="onRoleSwitch()" aria-label="Switch Active Role" class="bg-transparent text-white font-bold text-xs focus:outline-none cursor-pointer">
           <option value="ADMISSIONS_OFFICER" class="text-slate-900" selected>Admissions Officer</option>
@@ -187,14 +187,6 @@
                 <span>e-Admin &amp; M-Pesa</span>
               </span>
             </button>
-
-            <button onclick="switchModule('backend')" data-mod="backend" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl transition cursor-pointer">
-              <span class="flex items-center gap-2">
-                <i data-lucide="file-code-2" class="w-4 h-4 shrink-0"></i>
-                <span>Secure Django Vault</span>
-              </span>
-              <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800">6 Files</span>
-            </button>
           </nav>
         </div>
 
@@ -263,6 +255,7 @@
             <button onclick="setLibraryQuickCategory('Senior School Notes')" data-cat="Senior School Notes" class="lib-cat-pill px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold cursor-pointer">Senior School Notes (G10–G12)</button>
             <button onclick="setLibraryQuickCategory('Primary Exams and Assessments')" data-cat="Primary Exams and Assessments" class="lib-cat-pill px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold cursor-pointer">Primary Exams and Assessments</button>
             <button onclick="setLibraryQuickCategory('Novels & Set Books')" data-cat="Novels & Set Books" class="lib-cat-pill px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold cursor-pointer">Novels &amp; Set Books (EN &amp; SW)</button>
+            <button onclick="setLibraryQuickCategory('KNEC Past Paper')" data-cat="KNEC Past Paper" class="lib-cat-pill px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold cursor-pointer">KNEC Past Papers</button>
             <button onclick="quickFilterGrade10()" class="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 border border-amber-300/60 text-amber-200 font-extrabold cursor-pointer">★ Grade 10 Resources</button>
           </div>
 
@@ -1986,6 +1979,13 @@ urlpatterns = [
 
       document.getElementById('store-total-count').textContent = filtered.length;
       const grid = document.getElementById('library-catalog-grid');
+
+      if (state.libraryResources.length === 0) {
+        grid.innerHTML = `<div class="col-span-full bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-600 space-y-1">
+          <p class="text-sm font-extrabold text-slate-900">No resources have been added to the store yet.</p>
+          <p>The platform owner adds them in the admin site under <strong>Resources</strong>. Please check back soon.</p></div>`;
+        return;
+      }
 
       if (filtered.length === 0) {
         grid.innerHTML = `<div class="col-span-full bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-500">No matching resources for this filter. Click "Reset Store Filters" or select "All 14 Grades" to view the full catalog.</div>`;

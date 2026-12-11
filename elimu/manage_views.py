@@ -7,6 +7,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
+from django.db.models import ProtectedError
 from rest_framework.exceptions import MethodNotAllowed, NotFound, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -150,6 +151,37 @@ class ManageUserActionView(APIView):
             PasswordFlag.objects.update_or_create(user=mem.user, defaults={"must_change": True})
             log_event(action="PASSWORD_RESET_BY_PRINCIPAL", object_type="User", object_id=username, request=request, tenant_id=tid, metadata={})
             return Response({"username": username, "temporary_password": pw})
+        if action == "rename":
+            first, last = str(request.data.get("first_name", "")).strip(), str(request.data.get("last_name", "")).strip()
+            if not (NAME_RE.match(first) and NAME_RE.match(last)):
+                raise ValidationError({"first_name": "Enter the first and last name using letters only."})
+            mem.user.first_name, mem.user.last_name = first, last
+            mem.user.save(update_fields=["first_name", "last_name"])
+            log_event(action="USER_RENAMED", object_type="User", object_id=username, request=request, tenant_id=tid, metadata={})
+            return Response({"username": username, "name": mem.user.get_full_name()})
+        if action == "remove":
+            # Takes the person out of THIS school: their assignments, parent links and membership go.
+            # The login itself is deleted only if it has never been used and nothing else points at it;
+            # otherwise it is switched off so marks, plans and the audit trail keep their author.
+            with transaction.atomic():
+                ClassAssignment.objects.filter(tenant_id=tid, user=mem.user).delete()
+                SubjectAssignment.objects.filter(tenant_id=tid, user=mem.user).delete()
+                ParentLink.objects.filter(tenant_id=tid, user=mem.user).delete()
+                mem.delete()
+            deleted = False
+            user = mem.user
+            if user.last_login is None and not TenantMembership.objects.filter(user=user).exists():
+                try:
+                    with transaction.atomic():
+                        user.delete()
+                    deleted = True
+                except ProtectedError:
+                    pass
+            if not deleted and not TenantMembership.objects.filter(user=user).exists():
+                user.is_active = False
+                user.save(update_fields=["is_active"])
+            log_event(action="USER_REMOVED", object_type="User", object_id=username, request=request, tenant_id=tid, metadata={"login_deleted": deleted})
+            return Response({"username": username, "removed": True, "login_deleted": deleted})
         if action in ("deactivate", "activate"):
             mem.is_active = action == "activate"
             mem.save(update_fields=["is_active"])

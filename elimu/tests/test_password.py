@@ -38,6 +38,7 @@ class PasswordChangeTests(TestCase):
         self.assertTrue(c.get("/api/v1/auth/me/").json()["must_change_password"])
         self.assertEqual(c.get("/api/v1/parent/children/").status_code, 403)
         self.assertEqual(self.change().status_code, 200)
+        self.u.refresh_from_db()   # the password changed, so a fresh sign-in must use the new hash
         self.assertFalse(client_for(self.u, self.a).get("/api/v1/auth/me/").json()["must_change_password"])
         self.assertEqual(client_for(self.u, self.a).get("/api/v1/parent/children/").status_code, 200)
 

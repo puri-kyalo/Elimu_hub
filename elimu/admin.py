@@ -11,7 +11,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from .audit import log_event
 from .malware import MalwareFound, ScanUnavailable, scan_upload
 from .models import (
-    AdmissionApplication, Assessment, AttendanceRecord, AuditLog, ClassAssignment, CompetencyRating, FeeItem, FeeOptIn, FeePayment, Mark, ParentLink, TeachingDocument, Rubric, ClashSession, Notice, TimetableSlot, PeriodTime, LearnerLink, Subject, SubjectAssignment, LearnerProfile, PaymentIntent, SmsOutbox, Resource, ResourceEntitlement,
+    AdmissionApplication, Assessment, AttendanceRecord, AuditLog, ClassAssignment, CompetencyRating, FeeItem, FeeOptIn, FeePayment, Mark, ParentLink, TeachingDocument, Rubric, ClashSession, Notice, TimetableSlot, PeriodTime, LearnerLink, SchoolMpesaAccount, MpesaFeeReceipt, Subject, SubjectAssignment, LearnerProfile, PaymentIntent, SmsOutbox, Resource, ResourceEntitlement,
     SchoolTenant, SubscriptionPayment, TenantMembership,
 )
 from .securepaths import resolve_under
@@ -89,6 +89,24 @@ class ResourceAdminForm(forms.ModelForm):
     class Meta:
         model = Resource
         fields = ("code", "title", "category", "grade", "subject", "pages", "excerpt", "price_kes", "is_active")
+
+    category = forms.ChoiceField(choices=[], help_text="Pick the shelf. These are the same names as the buttons in the store.")
+    grade = forms.ChoiceField(choices=[], required=False, help_text="The grade this resource is for.")
+    subject = forms.ChoiceField(choices=[], required=False, help_text="The store's subject filter uses these names.")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        def opts(values, current, blank=False):
+            vals = list(values)
+            if current and current not in vals:
+                vals.insert(0, current)   # an older value stays selectable, so editing never forces a change
+            return ([("", "---------")] if blank else []) + [(v, v) for v in vals]
+
+        cur = self.instance
+        self.fields["category"].choices = opts(Resource.CATEGORIES, cur.category if cur.pk else "")
+        self.fields["grade"].choices = opts(Resource.LEVELS.keys(), cur.grade if cur.pk else "", blank=True)
+        self.fields["subject"].choices = opts(Resource.SUBJECTS, cur.subject if cur.pk else "", blank=True)
 
     def clean_code(self):
         code = self.cleaned_data["code"].strip()
@@ -312,6 +330,24 @@ class TeachingDocumentAdmin(ReadOnlyAdmin):
 class TimetableSlotAdmin(ReadOnlyAdmin):
     list_display = ("grade", "stream", "day", "period", "subject", "teacher", "tenant")
     list_filter = ("tenant", "grade", "day")
+
+
+@admin.register(SchoolMpesaAccount)
+class SchoolMpesaAccountAdmin(admin.ModelAdmin):
+    """Platform owner only. The address below is what you register with Safaricom for this school's paybill or till."""
+    list_display = ("tenant", "shortcode", "is_active")
+    fields = ("tenant", "shortcode", "is_active", "confirmation_url")
+    readonly_fields = ("confirmation_url",)
+
+    def confirmation_url(self, obj):
+        from django.conf import settings
+        return f"{settings.PUBLIC_BASE_URL}/api/v1/fees/mpesa/confirm/{obj.token}/" if obj and obj.pk else "Shown after you save."
+
+
+@admin.register(MpesaFeeReceipt)
+class MpesaFeeReceiptAdmin(ReadOnlyAdmin):
+    list_display = ("trans_id", "tenant", "amount_kes", "status", "learner", "paid_at")
+    list_filter = ("status", "tenant")
 
 
 @admin.register(PeriodTime)

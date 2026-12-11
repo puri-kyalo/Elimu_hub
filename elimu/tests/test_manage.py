@@ -1,7 +1,7 @@
 import datetime as dt
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
 
 from elimu.models import (AuditLog, ClassAssignment, LearnerProfile, ParentLink, Subject, SubjectAssignment, TenantMembership as TM)
 
@@ -17,7 +17,8 @@ def learner(tenant, n, grade="Grade 8", stream="East"):
         grade=grade, stream=stream, guardian_name="G", guardian_phone="+254712345678", kdpa_consent_signed=True)
 
 
-class ManageTests(TestCase):
+@override_settings(REQUIRE_OTP=False)
+class ManageBase(TestCase):
     def setUp(self):
         self.a, self.b = paid_tenant(name="A", knec_code="A1"), paid_tenant(name="B", knec_code="B1")
         self.head = make_user("head"); make_member(self.head, self.a, TM.Role.PRINCIPAL)
@@ -31,6 +32,8 @@ class ManageTests(TestCase):
     def post(self, path, body=None, client=None):
         return (client or self.c).post(f"{B}/{path}", body or {}, format="json")
 
+
+class ManageTests(ManageBase):
     def test_only_principal(self):
         for u in (self.teacher, self.parent):
             self.assertEqual(client_for(u, self.a).get(f"{B}/setup/").status_code, 403)
@@ -47,7 +50,7 @@ class ManageTests(TestCase):
         self.assertNotIn("temporary_password", str(self.c.get(f"{B}/setup/").json()))
 
     def test_cannot_create_principal_or_duplicate_or_bad_names(self):
-        base = {"username": "x1", "first_name": "A", "last_name": "B", "role": "TEACHER"}
+        base = {"username": "xyz1", "first_name": "A", "last_name": "B", "role": "TEACHER"}
         self.assertEqual(self.post("users/", {**base, "role": "PRINCIPAL"}).status_code, 400)
         self.assertEqual(self.post("users/", {**base, "role": "LEARNER"}).status_code, 400)
         self.assertEqual(self.post("users/", {**base, "username": "Bad Name!"}).status_code, 400)
@@ -116,3 +119,34 @@ class ManageTests(TestCase):
         r = self.post("class-teachers/", {"username": "tch", "grade": "Grade 8", "stream": "East"})
         self.assertEqual(client_for(other_head, self.b).delete(f"{B}/class-teachers/{r.json()['id']}/").status_code, 404)
         self.assertEqual(ClassAssignment.objects.count(), 1)
+
+
+class ManageEditRemoveTests(ManageBase):
+    def test_rename_changes_name_not_username(self):
+        r = self.post("users/tch/rename/", {"first_name": "Peter", "last_name": "Otieno"})
+        self.assertEqual(r.status_code, 200)
+        self.teacher.refresh_from_db()
+        self.assertEqual((self.teacher.username, self.teacher.first_name, self.teacher.last_name), ("tch", "Peter", "Otieno"))
+        self.assertEqual(self.post("users/tch/rename/", {"first_name": "<b>", "last_name": "X"}).status_code, 400)
+        self.assertEqual(self.post("users/head/rename/", {"first_name": "A", "last_name": "B"}).status_code, 400)   # not the principal
+
+    def test_remove_clears_assignments_and_links_and_never_a_foreign_person(self):
+        ClassAssignment.objects.create(tenant=self.a, user=self.teacher, grade="Grade 8", stream="East")
+        SubjectAssignment.objects.create(tenant=self.a, user=self.teacher, subject=self.maths, grade="Grade 8", stream="East")
+        ParentLink.objects.create(tenant=self.a, user=self.parent, learner=self.l1)
+        self.assertEqual(self.post("users/tch/remove/").json()["removed"], True)
+        self.assertFalse(TM.objects.filter(user=self.teacher).exists())
+        self.assertFalse(ClassAssignment.objects.filter(user=self.teacher).exists())
+        self.assertFalse(SubjectAssignment.objects.filter(user=self.teacher).exists())
+        self.assertEqual(self.post("users/mum/remove/").status_code, 200)
+        self.assertFalse(ParentLink.objects.filter(user=self.parent).exists())
+        self.assertTrue(LearnerProfile.objects.filter(pk=self.l1.pk).exists())                    # the child's record stays
+        used = make_user("used"); make_member(used, self.a, TM.Role.TEACHER)
+        from django.utils import timezone
+        used.last_login = timezone.now(); used.save()
+        self.post("users/used/remove/")
+        used.refresh_from_db(); self.assertFalse(used.is_active)                                  # has history, so switched off not deleted
+        shared = make_user("shared"); make_member(shared, self.a, TM.Role.TEACHER); make_member(shared, self.b, TM.Role.TEACHER)
+        self.assertEqual(self.post("users/shared/remove/").status_code, 400)
+        self.assertEqual(self.post("users/head/remove/").status_code, 400)
+        self.assertTrue(AuditLog.objects.filter(action="USER_REMOVED").exists())

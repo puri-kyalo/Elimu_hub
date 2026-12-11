@@ -14,6 +14,13 @@ User = get_user_model()
 PDF = b"%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF"
 
 
+def paid_tenant(**kw):
+    """A school with an active subscription; tests that exercise expiry override paid_until."""
+    from django.utils import timezone
+    kw.setdefault("paid_until", timezone.now() + dt.timedelta(days=30))
+    return SchoolTenant.objects.create(**kw)
+
+
 def make_user(name):
     return User.objects.create_user(username=name, password="correct-horse-battery-9")
 
@@ -33,7 +40,7 @@ def client_for(user, tenant=None):
 def application_payload(**over):
     data = {
         "applicant_full_name": "Wanjiru Kamau", "date_of_birth": "2019-03-04", "target_grade": "PP1",
-        "preferred_stream": "East", "immunization_verified": "true", "kdpa_consent_signed": "true",
+        "preferred_stream": "East", "immunization_verified": "true", "birth_certificate_no": "BC-2021-884920", "kdpa_consent_signed": "true",
         "guardian_name": "Jane Kamau", "guardian_phone": "0712345678",
         "document": SimpleUploadedFile("birth.pdf", PDF, content_type="application/pdf"),
     }

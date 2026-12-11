@@ -15,6 +15,7 @@ from .clash_views import ClashEndView, ClashJoinView, ClashResultsView, ClashSes
 from .rubric_views import RubricDetailView, RubricListView
 from .notice_views import NoticeDetailView, NoticeListView
 from .timetable_views import TimetableClassView, TimetableMineView, TimetableOptionsView, TimetableSlotView, LearnerMeView, PeriodTimesView
+from .mpesa_fee_views import MpesaDismissView, MpesaFeeConfirmView, MpesaInboxView, MpesaResolveView, MpesaSimulateView
 
 from .auth_views import CsrfView, PasswordChangeView, LoginView, LogoutView, MeView, OtpConfirmView, OtpEnrollView
 from .store_views import (
@@ -104,4 +105,9 @@ urlpatterns = [
     path("api/v1/timetable/period-times/", PeriodTimesView.as_view(), name="timetable-period-times"),
     path("api/v1/learner/me/", LearnerMeView.as_view(), name="learner-me"),
     path("api/v1/principal/manage/learner-accounts/", ManageLearnerAccountView.as_view(), name="manage-learner-accounts"),
+    path("api/v1/fees/mpesa/confirm/<str:token>/", MpesaFeeConfirmView.as_view(), name="mpesa-fee-confirm"),
+    path("api/v1/fees/mpesa/inbox/", MpesaInboxView.as_view(), name="mpesa-fee-inbox"),
+    path("api/v1/fees/mpesa/inbox/<int:pk>/resolve/", MpesaResolveView.as_view(), name="mpesa-fee-resolve"),
+    path("api/v1/fees/mpesa/inbox/<int:pk>/dismiss/", MpesaDismissView.as_view(), name="mpesa-fee-dismiss"),
+    path("api/v1/fees/mpesa/simulate/", MpesaSimulateView.as_view(), name="mpesa-fee-simulate"),
 ]
