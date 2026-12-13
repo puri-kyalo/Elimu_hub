@@ -7,7 +7,7 @@ from elimu import views
 from elimu.models import AdmissionApplication, AuditLog, TenantMembership
 from elimu.models import SchoolTenant
 
-from .base import PDF, TempProtectedRoot, application_payload, client_for, make_member, make_user
+from .base import PDF, TempProtectedRoot, application_payload, client_for, make_member, make_user, paid_tenant
 
 R = TenantMembership.Role
 
@@ -16,8 +16,8 @@ R = TenantMembership.Role
 class AdmissionSecurityTests(TempProtectedRoot, TestCase):
     def setUp(self):
         super().setUp()
-        self.a = SchoolTenant.objects.create(name="School A", knec_code="A1")
-        self.b = SchoolTenant.objects.create(name="School B", knec_code="B1")
+        self.a = paid_tenant(name="School A", knec_code="A1")
+        self.b = paid_tenant(name="School B", knec_code="B1")
         self.officer_a = make_user("officer_a"); make_member(self.officer_a, self.a, R.ADMISSIONS_OFFICER)
         self.officer_b = make_user("officer_b"); make_member(self.officer_b, self.b, R.ADMISSIONS_OFFICER)
         self.teacher_a = make_user("teacher_a"); make_member(self.teacher_a, self.a, R.TEACHER)
@@ -96,11 +96,33 @@ class AdmissionSecurityTests(TempProtectedRoot, TestCase):
         _, r = self.create_app(kdpa_consent_signed="false")
         self.assertEqual(r.status_code, 400)
 
-    def test_grade_rules_enforced(self):
-        _, r = self.create_app(target_grade="Grade 7")  # needs KPSEA + NEMIS
-        self.assertEqual(r.status_code, 400)
-        _, r = self.create_app(target_grade="Grade 10", kjsea_assessment_index="K1", senior_pathway="STEM")
-        self.assertEqual(r.status_code, 201)
+    def test_grade_rules_enforced_for_every_band(self):
+        ok = {
+            "PP1": dict(birth_certificate_no="BC-1234", immunization_verified="true"),
+            "Grade 1": dict(previous_school="Kalau Nursery", transfer_letter_verified="true"),
+            "Grade 5": dict(previous_school="Nyahururu Primary", transfer_letter_verified="true"),
+            "Grade 8": dict(kpsea_assessment_index="20401092088", kpsea_score="394", nemis_upi="J882910K"),
+            "Grade 10": dict(kjsea_assessment_index="KJSEA-2026-99104", kjsea_score="426", senior_pathway="STEM", residence="DAY"),
+            "Grade 12": dict(kjsea_assessment_index="KJSEA-2024-11111", kjsea_score="300", senior_pathway="ARTS_SPORTS", residence="BOARDING"),
+        }
+        for grade, extra in ok.items():
+            base = dict(target_grade=grade, immunization_verified="false", birth_certificate_no="")
+            _, r = self.create_app(**{**base, **extra})
+            self.assertEqual(r.status_code, 201, (grade, r.content))
+            # removing each required field must be refused
+            for key in extra:
+                if key in ("immunization_verified", "transfer_letter_verified"):
+                    bad = {**base, **extra, key: "false"}
+                else:
+                    bad = {**base, **extra, key: ""}
+                _, r = self.create_app(**bad)
+                self.assertEqual(r.status_code, 400, (grade, key))
+
+    def test_scores_out_of_range_rejected(self):
+        extra = dict(target_grade="Grade 8", kpsea_assessment_index="20401092088", nemis_upi="J882910K", immunization_verified="false")
+        for bad in ("0", "501"):
+            _, r = self.create_app(**extra, kpsea_score=bad)
+            self.assertEqual(r.status_code, 400, bad)
 
     # ---- masking + audit --------------------------------------------------------------------
     def test_list_is_masked_and_detail_is_audited(self):
@@ -166,8 +188,8 @@ class AdmissionSecurityTests(TempProtectedRoot, TestCase):
 class ProtectedFileTests(TempProtectedRoot, TestCase):
     def setUp(self):
         super().setUp()
-        self.a = SchoolTenant.objects.create(name="School A", knec_code="A1")
-        self.b = SchoolTenant.objects.create(name="School B", knec_code="B1")
+        self.a = paid_tenant(name="School A", knec_code="A1")
+        self.b = paid_tenant(name="School B", knec_code="B1")
         self.officer = make_user("o"); make_member(self.officer, self.a, R.ADMISSIONS_OFFICER)
         self.other_officer = make_user("o2"); make_member(self.other_officer, self.a, R.ADMISSIONS_OFFICER)
         self.officer_b = make_user("ob"); make_member(self.officer_b, self.b, R.ADMISSIONS_OFFICER)
@@ -209,3 +231,23 @@ class ProtectedFileTests(TempProtectedRoot, TestCase):
         app = AdmissionApplication.objects.get(pk=self.app_id)
         (views.PROTECTED_ROOT / app.protected_document_path).write_bytes(b"<html>script</html>")
         self.assertEqual(self.c.get(self.link()).status_code, 403)
+
+
+@override_settings(REQUIRE_OTP=False)
+class AdmissionQueueOrderTests(TestCase):
+    def test_waiting_applications_come_first_so_a_new_one_is_never_on_a_later_page(self):
+        t = paid_tenant(name="School Q", knec_code="Q1")
+        officer = make_user("officer_q"); make_member(officer, t, R.ADMISSIONS_OFFICER)
+        base = application_payload()
+        for i in range(30):   # more than one page of already-enrolled applications
+            AdmissionApplication.objects.create(
+                tenant=t, applicant_full_name=f"Old Learner {i}", date_of_birth=base["date_of_birth"], target_grade="Grade 4",
+                preferred_stream="East", guardian_name="G", guardian_phone="+254712345678", kdpa_consent_signed=True,
+                status=AdmissionApplication.Status.APPROVED_ENROLLED, protected_document_path="x", document_sha256="0" * 64)
+        new = AdmissionApplication.objects.create(
+            tenant=t, applicant_full_name="Brand New", date_of_birth=base["date_of_birth"], target_grade="Grade 10",
+            preferred_stream="East", guardian_name="G", guardian_phone="+254712345678", kdpa_consent_signed=True,
+            protected_document_path="y", document_sha256="1" * 64)
+        r = client_for(officer, t).get("/api/v1/admissions/").json()
+        self.assertEqual(r["count"], 31)
+        self.assertEqual(r["results"][0]["applicant_full_name"], "Brand New")

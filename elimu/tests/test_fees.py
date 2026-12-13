@@ -15,7 +15,7 @@ def learner(tenant, n, grade="Grade 8", stream="East"):
         grade=grade, stream=stream, guardian_name="G", guardian_phone="+254712345678", kdpa_consent_signed=True)
 
 
-class FeeTests(TestCase):
+class FeeBase(TestCase):
     def setUp(self):
         self.year = timezone.localdate().year
         self.a, self.b = paid_tenant(name="A", knec_code="A1"), paid_tenant(name="B", knec_code="B1")
@@ -46,6 +46,8 @@ class FeeTests(TestCase):
     def row(self, adm):
         return next(r for r in self.ledger()["rows"] if r["admission_number"] == adm)
 
+
+class FeeTests(FeeBase):
     def test_only_bursar_and_principal(self):
         for u in (self.teacher, self.parent):
             self.assertEqual(client_for(u, self.a).get(f"/api/v1/fees/ledger/?grade=Grade 8&term=3&year={self.year}").status_code, 403)
@@ -124,3 +126,31 @@ class FeeTests(TestCase):
         self.assertEqual(f["collected_pct"], 20.0)
         hod = make_user("hod"); make_member(hod, self.a, TM.Role.HOD)
         self.assertIsNone(client_for(hod, self.a).get(url).json()["fees"])
+
+
+class FeeItemChangeTests(FeeBase):
+    """Edit and remove a fee item."""
+
+    def test_edit_and_remove(self):
+        tuition = FeeItem.objects.get(tenant=self.a, name="Tuition").id
+        r = self.c.patch(f"/api/v1/fees/items/{tuition}/", {"name": "Tuition fee", "amount": "9000"}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(self.row(self.l1.admission_number)["charged"], 9000.0)
+        self.assertTrue(AuditLog.objects.filter(action="FEE_ITEM_EDITED").exists())
+        self.assertEqual(self.c.delete(f"/api/v1/fees/items/{self.transport}/").status_code, 204)
+        self.assertFalse(FeeItem.objects.filter(pk=self.transport).exists())
+        self.assertTrue(AuditLog.objects.filter(action="FEE_ITEM_REMOVED").exists())
+
+    def test_cannot_leave_a_learner_overpaid(self):
+        self.pay(self.l1.id, 8000)
+        tuition = FeeItem.objects.get(tenant=self.a, name="Tuition").id
+        self.assertEqual(self.c.patch(f"/api/v1/fees/items/{tuition}/", {"amount": "5000"}, format="json").status_code, 400)
+        self.assertEqual(self.c.delete(f"/api/v1/fees/items/{tuition}/").status_code, 400)
+        self.assertEqual(FeeItem.objects.get(pk=tuition).amount_kes, 10000)      # nothing changed
+
+    def test_other_school_and_other_roles(self):
+        tuition = FeeItem.objects.get(tenant=self.a, name="Tuition").id
+        other = client_for(make_member(make_user("b2"), self.b, TM.Role.BURSAR).user, self.b)
+        self.assertEqual(other.delete(f"/api/v1/fees/items/{tuition}/").status_code, 404)
+        self.assertEqual(client_for(self.teacher, self.a).delete(f"/api/v1/fees/items/{tuition}/").status_code, 403)
+        self.assertEqual(self.c.patch(f"/api/v1/fees/items/{tuition}/", {"name": "Transport"}, format="json").status_code, 400)

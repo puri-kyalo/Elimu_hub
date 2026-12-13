@@ -21,7 +21,7 @@ class AdmissionCreateSerializer(serializers.ModelSerializer):
     class Meta:
         model = AdmissionApplication
         fields = [
-            "applicant_full_name", "date_of_birth", "target_grade", "preferred_stream",
+            "applicant_full_name", "date_of_birth", "gender", "target_grade", "preferred_stream",
             "immunization_verified", "transfer_letter_verified", "nemis_upi",
             "kpsea_assessment_index", "kjsea_assessment_index", "senior_pathway",
             "birth_certificate_no", "previous_school", "kpsea_score", "kjsea_score", "residence",

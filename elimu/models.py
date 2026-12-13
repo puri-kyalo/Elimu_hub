@@ -120,6 +120,7 @@ class LearnerProfile(models.Model):
     admission_number = models.CharField(max_length=32)
     full_name = models.CharField(max_length=160)
     date_of_birth = models.DateField()
+    gender = models.CharField(max_length=1, choices=[("F", "Female"), ("M", "Male")], blank=True, default="")
     grade = models.CharField(max_length=16, choices=GradeLevel.choices)
     stream = models.CharField(max_length=32, default="East")
     nemis_upi = EncryptedCharField(blank=True, default="")
@@ -159,6 +160,7 @@ class AdmissionApplication(models.Model):
     preferred_stream = models.CharField(max_length=32, default="East")
     immunization_verified = models.BooleanField(default=False)
     transfer_letter_verified = models.BooleanField(default=False)
+    gender = models.CharField(max_length=1, choices=[("F", "Female"), ("M", "Male")], blank=True, default="")
     nemis_upi = EncryptedCharField(blank=True, default="")
     kpsea_assessment_index = models.CharField(max_length=32, blank=True, default="")
     kjsea_assessment_index = models.CharField(max_length=32, blank=True, default="")
@@ -225,6 +227,7 @@ class AdmissionApplication(models.Model):
             admission_number=adm_no,
             full_name=app.applicant_full_name,
             date_of_birth=app.date_of_birth,
+            gender=app.gender,
             grade=app.target_grade,
             stream=app.preferred_stream,
             nemis_upi=app.nemis_upi or f"UPI-QUEUED-{seq}",

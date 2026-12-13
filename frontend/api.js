@@ -9,6 +9,7 @@
   };
 
   const api = { me: null, tenantId: null, role: null };
+  const DEMO_ADMIN = Array.from((document.getElementById('mod-admin') || { children: [] }).children);   // the original sample panels, hidden once real ones exist
 
   api.request = async (path, opts = {}) => {
     const headers = { 'X-CSRFToken': cookie('csrftoken') };
@@ -78,6 +79,44 @@
       el('button', { type: 'button', style: 'width:100%;padding:12px;border:0;border-radius:10px;background:#065f46;color:#fff;font:700 15px system-ui,sans-serif;cursor:pointer;', onclick: () => api.logout() }, 'Sign out'));
     overlay.style.display = 'flex';
   }
+
+  // ---- each real role sees only the screens it is allowed to use (the sample screens stay hidden)
+  const ROLE_MODULES = {
+    PRINCIPAL: ['library', 'principal', 'admissions', 'analytics', 'assessment', 'records', 'teaching', 'admin', 'portal'],
+    HOD: ['library', 'analytics', 'assessment', 'records', 'teaching', 'admin', 'portal'],
+    TEACHER: ['library', 'analytics', 'assessment', 'records', 'teaching', 'admin', 'portal'],
+    BURSAR: ['library', 'admin', 'portal'],
+    ADMISSIONS_OFFICER: ['library', 'admissions', 'portal'],
+  };
+  const ROLE_HOME = { PRINCIPAL: 'principal', HOD: 'records', TEACHER: 'records', BURSAR: 'admin', ADMISSIONS_OFFICER: 'admissions' };
+  let roleNavWatch = null;
+
+  function applyRoleLayout() {
+    const role = api.role;
+    if (!role || !api.tenantId) return;
+    // the demo role switcher, the sample "RBAC" card and the made-up counters are not for real accounts
+    const rs = document.getElementById('global-role-select');
+    if (rs) {
+      if ([...rs.options].some((o) => o.value === role) && rs.value !== role) { rs.value = role; if (typeof window.onRoleSwitch === 'function') window.onRoleSwitch(); }
+      if (rs.parentElement) rs.parentElement.style.display = 'none';
+    }
+    const card = document.getElementById('sidebar-rbac-card'); if (card) card.style.display = 'none';
+    ['sidebar-entitlement-count', 'sidebar-audit-count'].forEach((id) => { const x = document.getElementById(id); if (x && x.parentElement) x.parentElement.style.display = 'none'; });
+    const allowed = ROLE_MODULES[role];
+    if (!allowed) return;   // parents and learners already hide the staff screens themselves
+    document.querySelectorAll('nav.space-y-1 .nav-btn').forEach((b) => { b.style.display = allowed.includes(b.dataset.mod) ? '' : 'none'; });
+    if (['BURSAR', 'PRINCIPAL', 'HOD', 'TEACHER'].includes(role)) DEMO_ADMIN.forEach((c) => { if (!c.dataset.live) c.style.display = 'none'; });
+  }
+
+  function startRoleLayout() {
+    applyRoleLayout();
+    const nav = document.querySelector('nav.space-y-1');
+    if (nav && !roleNavWatch) { roleNavWatch = new MutationObserver(() => applyRoleLayout()); roleNavWatch.observe(nav, { childList: true }); }   // buttons added later by other screens
+    setTimeout(applyRoleLayout, 400); setTimeout(applyRoleLayout, 1500);
+    const home = ROLE_HOME[api.role];
+    if (home) setTimeout(() => { if (document.getElementById('mod-' + home) && typeof window.switchModule === 'function') window.switchModule(home); }, 600);
+  }
+  document.addEventListener('elimu:signed-in', () => { if (api.me && !api.me.platform_admin) startRoleLayout(); });
 
   // the platform owner may look at the Elimu Library Store (a shop), never at a school's records
   function ownerMode() {
@@ -234,11 +273,23 @@
   };
 
   async function loadAdmissionQueue() {
-    const r = await api.request('/api/v1/admissions/');
+    let r = await api.request('/api/v1/admissions/');
+    // the server sends 25 at a time: keep reading the next pages so nothing is hidden (up to 8 pages)
+    for (let n = 0; r.ok && r.data && r.data.next && n < 8; n += 1) {
+      const more = await api.request(r.data.next.replace(/^https?:\/\/[^/]+/, ''));
+      if (!more.ok) break;
+      r = { ...r, data: { ...r.data, results: (r.data.results || []).concat(more.data.results || []), next: more.data.next } };
+    }
     if (!r.ok) {
       state.admissions = [];
       renderAdmissionsQueue();
-      if (r.status !== 403) showToast('Could not load applications from the server.', 'danger');
+      // say why the list is empty instead of pretending there is nothing to show
+      const list = document.getElementById('admissions-queue-list');
+      if (list) {
+        const why = r.status === 403 ? errorText(r) + ' (If you are the principal, sign in again and enter your authenticator code.)' : 'The server did not answer properly (' + errorText(r) + '). Check the terminal window running the server.';
+        const box = mkEl('div', 'p-4 rounded-2xl border border-rose-300 bg-rose-50 text-xs text-rose-900 font-semibold', 'Could not load the applications: ' + why);
+        list.replaceChildren(box);
+      }
       return;
     }
     state.admissions = (r.data.results || []).filter((a) => a.status !== 'REJECTED').map((a) => ({
@@ -267,7 +318,9 @@
 
     const fd = new FormData();
     fd.append('applicant_full_name', name);
+    if (!gv('adm-gender')) { showToast('Choose the learner\'s gender.', 'danger'); return; }
     fd.append('date_of_birth', gv('adm-dob'));
+    fd.append('gender', gv('adm-gender'));
     fd.append('target_grade', grade);
     fd.append('preferred_stream', gv('adm-stream-select'));
     fd.append('guardian_name', gv('adm-guardian-name'));
@@ -1188,12 +1241,46 @@
     const d = await pget('/api/v1/principal/learners/'); if (!d) return;
     const search = mkInput('search', MFIELD, { placeholder: 'Search name or admission number' }); search.style.width = '260px';
     const list = mkEl('div', '');
-    const draw = (rows) => list.replaceChildren(dTable(['Adm no', 'Learner', 'Class', 'Guardian', 'Guardian phone', 'Parent login'],
-      rows.map((l) => [l.admission_number, l.full_name, `${l.grade} ${l.stream}`, l.guardian, l.guardian_phone, l.parent_login ? 'Yes' : 'No']), 'No learners found.'));
-    draw(d.results);
+    const reload = async () => { const r = await api.request('/api/v1/principal/learners/?q=' + encodeURIComponent(search.value.trim())); if (r.ok) { rows = r.data.results; draw(rows); } };
+    let rows = d.results;
+    const editBtn = (l) => {
+      const b = mkEl('button', 'px-3 py-1.5 rounded-lg font-bold text-xs cursor-pointer border border-emerald-800 text-emerald-800', 'Edit'); b.type = 'button';
+      b.addEventListener('click', async () => {
+        const g = prompt(`Gender for ${l.full_name}: type F for Female or M for Male (leave empty to keep as is)`, l.gender_code || '');
+        if (g === null) return;
+        const body = {};
+        const gv = g.trim().toUpperCase();
+        if (gv && gv !== (l.gender_code || '')) body.gender = gv;
+        const u = prompt(`NEMIS UPI for ${l.full_name} (leave empty to keep as is)`, '');
+        if (u === null) return;
+        if (u.trim()) body.nemis_upi = u.trim();
+        if (!Object.keys(body).length) { showToast('Nothing changed.', 'info'); return; }
+        const r = await api.request(`/api/v1/principal/learners/${encodeURIComponent(l.admission_number)}/edit/`, { json: body, method: 'POST' });
+        if (r.ok) { showToast('Saved.', 'success'); await reload(); } else showToast('Not saved: ' + errorText(r), 'danger');
+      });
+      return b;
+    };
+    const draw = (rs) => list.replaceChildren(dTable(['Adm no', 'Learner', 'Gender', 'NEMIS UPI', 'Class', 'Guardian', 'Guardian phone', 'Parent login', ''],
+      rs.map((l) => [l.admission_number, l.full_name, l.gender || '-', l.nemis_upi || 'Pending', `${l.grade} ${l.stream}`, l.guardian, l.guardian_phone, l.parent_login ? 'Yes' : 'No', dBtns(editBtn(l))]), 'No learners found.'));
+    draw(rows);
     let t = null;
-    search.addEventListener('input', () => { clearTimeout(t); t = setTimeout(async () => { const r = await api.request('/api/v1/principal/learners/?q=' + encodeURIComponent(search.value.trim())); if (r.ok) draw(r.data.results); }, 300); });
-    pr.body.replaceChildren(search, list, mkEl('p', 'text-[11px] text-slate-500', `Showing up to 200 learners. Use search to find others.`));
+    search.addEventListener('input', () => { clearTimeout(t); t = setTimeout(reload, 300); });
+
+    // whole-class gender: fills only learners whose gender is still empty
+    const classes = [...new Map(d.results.map((l) => [`${l.grade}|${l.stream}`, `${l.grade} ${l.stream}`])).entries()];
+    const bar = mkEl('div', 'flex flex-wrap items-center gap-2 border border-slate-200 rounded-xl p-3 bg-slate-50 mb-3');
+    bar.append(mkEl('span', 'text-xs font-bold text-slate-700', 'Set gender for a whole class (only learners with no gender yet):'));
+    const cs = mgSelect(classes, 'Choose class');
+    const gs = mgSelect([['F', 'Female'], ['M', 'Male']], 'Gender');
+    const go = mgBtn('Apply', async () => {
+      if (!cs.value || !gs.value) { showToast('Choose a class and a gender first.', 'danger'); return; }
+      if (!confirm(`Set ${gs.options[gs.selectedIndex].text} for every learner in ${cs.options[cs.selectedIndex].text} who has no gender yet?`)) return;
+      const [grade, stream] = cs.value.split('|');
+      const r = await api.request('/api/v1/principal/learners/class-gender/', { json: { grade, stream, gender: gs.value }, method: 'POST' });
+      if (r.ok) { showToast(`${r.data.updated} learner(s) updated.`, 'success'); await reload(); } else showToast('Not done: ' + errorText(r), 'danger');
+    });
+    bar.append(cs, gs, go);
+    pr.body.replaceChildren(bar, search, list, mkEl('p', 'text-[11px] text-slate-500', 'Showing up to 200 learners. Use search to find others. Tip: for a mixed class, set the majority for the class, then press Edit on the others.'));
   }
 
   document.addEventListener('elimu:signed-in', () => { initPrincipal(); });
@@ -2219,11 +2306,21 @@
   async function loadItems() {
     const r = await api.request(`/api/v1/fees/items/?grade=${encodeURIComponent(fe.grade.value)}&${feeParams()}`);
     if (!r.ok) { fe.msg.textContent = r.status === 403 ? 'Fees are for the school bursar and the principal.' : errorText(r); return; }
+    const itemBtn = (txt, fn, danger) => { const b = mkEl('button', 'px-2.5 py-1 rounded-lg font-bold text-xs cursor-pointer border ' + (danger ? 'border-rose-300 text-rose-700' : 'border-emerald-800 text-emerald-800'), txt); b.type = 'button'; b.addEventListener('click', fn); return b; };
     const rows = r.data.results.map((i) => {
-      const line = mkEl('div', 'flex items-center justify-between gap-2 bg-white rounded-lg border border-slate-200 px-3 py-1.5');
-      line.append(mkEl('span', 'font-bold text-slate-800', i.name + (i.optional ? ' (optional)' : '')), mkEl('span', 'font-mono font-bold text-slate-900', kes(i.amount)));
-      line.style.cursor = 'pointer'; line.title = 'Click to edit';
-      line.addEventListener('click', () => { fe.iName.value = i.name; fe.iAmount.value = i.amount; fe.iOpt.checked = i.optional; });
+      const line = mkEl('div', 'flex flex-wrap items-center justify-between gap-2 bg-white rounded-lg border border-slate-200 px-3 py-1.5');
+      const acts = mkEl('span', 'flex items-center gap-1.5');
+      acts.append(itemBtn('Edit', async () => {
+        const nm = prompt('Fee item name', i.name); if (nm === null) return;
+        const am = prompt(`Amount in KES for ${nm.trim() || i.name}`, i.amount); if (am === null) return;
+        const rr = await api.request(`/api/v1/fees/items/${i.id}/`, { method: 'PATCH', json: { name: nm.trim(), amount: am.trim() } });
+        if (rr.ok) { showToast('Fee item updated.', 'success'); await loadFees(); } else showToast('Not saved: ' + errorText(rr), 'danger');
+      }), itemBtn('Remove', async () => {
+        if (!confirm(`Remove "${i.name}" from this grade and term? Learners' totals will go down by ${kes(i.amount)}.`)) return;
+        const rr = await api.request(`/api/v1/fees/items/${i.id}/`, { method: 'DELETE' });
+        if (rr.ok) { showToast('Fee item removed.', 'success'); await loadFees(); } else showToast('Not removed: ' + errorText(rr), 'danger');
+      }, true));
+      line.append(mkEl('span', 'font-bold text-slate-800', i.name + (i.optional ? ' (optional)' : '')), mkEl('span', 'font-mono font-bold text-slate-900', kes(i.amount)), acts);
       return line;
     });
     fe.items.replaceChildren(...(rows.length ? rows : [mkEl('p', 'text-slate-500', 'No fee items yet for this grade and term. Add one below.')]),
@@ -2413,6 +2510,61 @@
     // 7. library unlocks
     anaChart('storeBar', 'chart-store-bar', { type: 'bar', data: { labels: d.store ? d.store.labels : [], datasets: [{ label: 'KES unlocked (Till 323253)', data: d.store ? d.store.values : [], backgroundColor: PALETTE, borderRadius: 6 }] },
       options: baseOpts({ plugins: { legend: { display: false } } }) }, d.store ? (d.store.unlocks ? '' : 'No library purchases by your school yet.') : 'Visible to the principal and heads of department.');
+
+    // 8. girls and boys
+    const gd = d.gender, sum = document.getElementById('gender-summary');
+    const hasG = gd && gd.series.some((x) => x.mean !== null);
+    anaChart('genderBar', 'chart-gender-bar', hasG ? { type: 'bar', data: { labels: gd.subjects, datasets: gd.series.map((x, i) => ({ label: `${x.gender} (${x.learners} learner${x.learners === 1 ? '' : 's'})`, data: x.values, backgroundColor: i === 0 ? '#e11d48' : '#0369a1', borderRadius: 6 })) },
+      options: baseOpts({ plugins: { legend: { position: 'bottom' } }, scales: { y: { min: 0, max: 100 } } }) } : {},
+      hasG ? '' : 'Not enough marks with gender recorded for this selection yet.');
+    const tot = document.getElementById('gender-totals');
+    if (tot) {
+      tot.replaceChildren();
+      if (gd) {
+        const [f, m] = gd.series;
+        const tile = (x, color) => {
+          const t = mkEl('div', 'rounded-xl border p-3 text-center'); t.style.borderColor = color;
+          t.append(mkEl('div', 'text-[11px] font-extrabold uppercase tracking-wider text-slate-600', x.gender));
+          const big = mkEl('div', 'text-3xl font-extrabold', x.mean !== null ? `${x.mean}%` : '-'); big.style.color = color; t.append(big);
+          t.append(mkEl('div', 'text-[11px] text-slate-500', x.hidden ? `fewer than ${gd.min_learners} learners` : `${x.learners} learner${x.learners === 1 ? '' : 's'} with marks`));
+          return t;
+        };
+        tot.append(tile(f, '#e11d48'), tile(m, '#0369a1'));
+        if (f.mean !== null && m.mean !== null) {
+          const diff = Math.abs(f.mean - m.mean).toFixed(1);
+          const c = mkEl('div', 'col-span-2 text-center text-xs font-semibold text-slate-700', f.mean === m.mean ? 'Girls and boys are level overall.' : `${f.mean > m.mean ? 'Girls' : 'Boys'} are ahead overall by ${diff} points.`);
+          tot.append(c);
+        }
+      }
+    }
+    if (sum) {
+      const lines = [];
+      if (hasG) {
+        const [f, m] = gd.series;
+        if (f.mean !== null && m.mean !== null) lines.push(`Overall: girls ${f.mean}%, boys ${m.mean}%.`);
+        const lead = (a, b) => gd.subjects.map((s, i) => [s, a.values[i], b.values[i]]).filter((t) => t[1] !== null && t[2] !== null && t[1] - t[2] >= 2).sort((x, y) => (y[1] - y[2]) - (x[1] - x[2])).slice(0, 3).map((t) => `${t[0]} (+${(t[1] - t[2]).toFixed(1)})`);
+        const g = lead(f, m), b = lead(m, f);
+        if (g.length) lines.push('Girls lead in: ' + g.join(', ') + '.');
+        if (b.length) lines.push('Boys lead in: ' + b.join(', ') + '.');
+      }
+      gd.series.filter((x) => x.hidden).forEach((x) => lines.push(`${x.gender}: fewer than ${gd.min_learners} learners here, so no figure is shown.`));
+      if (gd.unrecorded) lines.push(`${gd.unrecorded} learner${gd.unrecorded === 1 ? ' has' : 's have'} no gender recorded and ${gd.unrecorded === 1 ? 'is' : 'are'} left out.`);
+      sum.textContent = lines.join(' ');
+    }
+
+    // 9. girls and boys: levels and grade by grade
+    const hasL = gd && gd.levels && gd.levels.some((x) => x.percent.some((v) => v !== null));
+    const lvlNames = { EE: 'EE (Exceeding)', ME: 'ME (Meeting)', AE: 'AE (Approaching)', BE: 'BE (Below)' };
+    anaChart('genderLevels', 'chart-gender-levels', hasL ? { type: 'bar', data: { labels: (gd.level_order || []).map((k) => lvlNames[k] || k), datasets: gd.levels.map((x, i) => ({ label: `${x.gender} (${x.learners})`, data: x.percent, backgroundColor: i === 0 ? '#e11d48' : '#0369a1', borderRadius: 6 })) },
+      options: baseOpts({ plugins: { legend: { position: 'bottom' } }, scales: { y: { min: 0, max: 100, title: { display: true, text: '% of learners' } } } }) } : {},
+      hasL ? '' : 'Not enough marks with gender recorded for this selection yet.');
+    const gg = document.getElementById('gender-grades');
+    if (gg) {
+      gg.replaceChildren();
+      const rows = ((gd && gd.grades) || []).map((r) => [r.grade, r.girls !== null ? `${r.girls}%` : `hidden (${r.girls_n})`, r.boys !== null ? `${r.boys}%` : `hidden (${r.boys_n})`,
+        r.gap === null ? '-' : (r.gap === 0 ? 'Level' : `${r.gap > 0 ? 'Girls' : 'Boys'} +${Math.abs(r.gap)}`)]);
+      if (rows.length) gg.append(dTable(['Grade', 'Girls mean', 'Boys mean', 'Gap'], rows, ''));
+    }
 
     drawHeatmap(d.heatmap, grade);
   };

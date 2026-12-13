@@ -159,6 +159,67 @@ class FeeItemView(APIView):
         return Response({"id": item.id, "created": created}, status=201 if created else 200)
 
 
+def _no_overpayment(tenant_id, grade, term, year):
+    """After a fee item changes, nobody in the grade may have paid more than they are now charged. Called inside a transaction."""
+    learners = list(LearnerProfile.objects.filter(tenant_id=tenant_id, grade=grade))
+    if not learners:
+        return
+    charged = charges_for(tenant_id, learners, term, year)
+    paid = paid_for(tenant_id, [l.id for l in learners], term, year)
+    for l in learners:
+        total = sum(paid[l.id].values(), Decimal("0")) if l.id in paid else Decimal("0")
+        if total > charged[l.id]:
+            raise ValidationError({"detail": f"Not done: {l.full_name} has already paid KES {total:,.2f}, which is more than the new total of "
+                                             f"KES {charged[l.id]:,.2f}. Reverse that payment first, or keep the item."})
+
+
+class FeeItemChangeView(APIView):
+    """Correct or remove one fee item. Money already received is never lost: a change that would leave a learner overpaid is refused."""
+    permission_classes = [IsBursarStaff]
+    throttle_scope = "attendance"
+
+    def patch(self, request, pk):
+        m = request.active_membership
+        d = request.data
+        with transaction.atomic():
+            item = FeeItem.objects.select_for_update().filter(tenant_id=m.tenant_id, pk=pk).first()
+            if item is None:
+                raise NotFound("Fee item not found.")
+            was = {"name": item.name, "amount": str(item.amount_kes), "optional": item.optional}
+            if "name" in d:
+                name = str(d.get("name", "")).strip()
+                if not NAME_RE.match(name):
+                    raise ValidationError({"name": "Name the fee item, for example Tuition, Boarding, Transport or Lunch."})
+                if name != item.name and FeeItem.objects.filter(tenant_id=m.tenant_id, name=name, grade=item.grade, term=item.term, year=item.year).exists():
+                    raise ValidationError({"name": "This grade already has a fee item with that name."})
+                item.name = name
+            if "amount" in d:
+                item.amount_kes = _decimal(d.get("amount"), "amount")
+            if "optional" in d:
+                optional = d.get("optional") is True
+                if item.optional and not optional and item.optins.exists():
+                    raise ValidationError({"optional": "Learners are already opted into this item. It must stay optional."})
+                item.optional = optional
+            item.save()
+            _no_overpayment(m.tenant_id, item.grade, item.term, item.year)
+        log_event(action="FEE_ITEM_EDITED", object_type="FeeItem", object_id=str(item.id), request=request, tenant_id=m.tenant_id,
+                  metadata={"was": was, "now": {"name": item.name, "amount": str(item.amount_kes), "optional": item.optional}})
+        return Response({"id": item.id})
+
+    def delete(self, request, pk):
+        m = request.active_membership
+        with transaction.atomic():
+            item = FeeItem.objects.select_for_update().filter(tenant_id=m.tenant_id, pk=pk).first()
+            if item is None:
+                raise NotFound("Fee item not found.")
+            info = {"name": item.name, "grade": item.grade, "term": item.term, "year": item.year, "amount": str(item.amount_kes), "optional": item.optional}
+            grade, term, year = item.grade, item.term, item.year
+            item.delete()
+            _no_overpayment(m.tenant_id, grade, term, year)
+        log_event(action="FEE_ITEM_REMOVED", object_type="FeeItem", object_id=str(pk), request=request, tenant_id=m.tenant_id, metadata=info)
+        return Response(status=204)
+
+
 class FeeOptInView(APIView):
     """Set exactly which optional items one learner takes this term."""
     permission_classes = [IsBursarStaff]

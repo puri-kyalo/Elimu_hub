@@ -17,7 +17,7 @@ def learner(tenant, n, grade="Grade 8", stream="East"):
         grade=grade, stream=stream, guardian_name="Guardian", guardian_phone="+254712345678", kdpa_consent_signed=True)
 
 
-class PrincipalTests(TestCase):
+class PrincipalBase(TestCase):
     def setUp(self):
         self.year = timezone.localdate().year
         self.a, self.b = paid_tenant(name="A", knec_code="A1"), paid_tenant(name="B", knec_code="B1")
@@ -39,6 +39,8 @@ class PrincipalTests(TestCase):
         qs = "&".join(f"{k}={v}" for k, v in q.items())
         return self.c.get(f"/api/v1/principal/{name}/?{qs}")
 
+
+class PrincipalTests(PrincipalBase):
     def test_only_the_principal(self):
         for u in (self.teacher, self.bursar):
             self.assertEqual(client_for(u, self.a).get("/api/v1/principal/overview/").status_code, 403)
@@ -104,3 +106,47 @@ class PrincipalTests(TestCase):
         self.assertTrue(rows[0]["guardian_phone"].startswith("+254"))
         self.assertTrue(rows[0]["guardian_phone"].endswith("678"))
         self.assertEqual(len(self.get("learners", q="Learner 2").json()["results"]), 1)
+
+    def test_learners_list_shows_gender_and_a_masked_nemis_upi(self):
+        a = LearnerProfile.objects.filter(tenant=self.a).order_by("admission_number")
+        first, second = a[0], a[1]
+        first.gender, first.nemis_upi = "F", "UPI123456789"
+        first.save(update_fields=["gender", "nemis_upi"])
+        second.nemis_upi = "UPI-QUEUED-7"
+        second.save(update_fields=["nemis_upi"])
+        rows = {r["admission_number"]: r for r in self.get("learners").json()["results"]}
+        r1, r2 = rows[first.admission_number], rows[second.admission_number]
+        self.assertEqual(r1["gender"], "Female")
+        self.assertNotEqual(r1["nemis_upi"], "UPI123456789")             # partly hidden, like the phone number
+        self.assertTrue(r1["nemis_upi"].startswith("UP") and r1["nemis_upi"].endswith("89"))
+        self.assertEqual(r2["nemis_upi"], "")                            # a queued placeholder is not shown as a real UPI
+        self.assertEqual(r2["gender"], "")
+
+
+class LearnerEditTests(PrincipalBase):
+    """Setting gender and UPI by hand, one learner or a whole class."""
+
+    def test_edit_one_learner(self):
+        r = self.c.post(f"/api/v1/principal/learners/{self.l1.admission_number}/edit/", {"gender": "F", "nemis_upi": "UPI-998877"}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.l1.refresh_from_db()
+        self.assertEqual((self.l1.gender, self.l1.nemis_upi), ("F", "UPI-998877"))
+
+    def test_bad_values_and_other_school_and_other_roles(self):
+        url = f"/api/v1/principal/learners/{self.l1.admission_number}/edit/"
+        self.assertEqual(self.c.post(url, {"gender": "X"}, format="json").status_code, 400)
+        self.assertEqual(self.c.post(url, {"nemis_upi": "a b!"}, format="json").status_code, 400)
+        self.assertEqual(self.c.post(f"/api/v1/principal/learners/{self.foreign.admission_number}/edit/", {"gender": "M"}, format="json").status_code, 400)
+        self.foreign.refresh_from_db()
+        self.assertEqual(self.foreign.gender, "")
+        t = client_for(self.teacher, self.a)
+        self.assertEqual(t.post(url, {"gender": "M"}, format="json").status_code, 403)
+
+    def test_class_gender_fills_only_blanks(self):
+        extra = learner(self.a, 3)
+        extra.gender = "M"; extra.save(update_fields=["gender"])
+        r = self.c.post("/api/v1/principal/learners/class-gender/", {"grade": "Grade 8", "stream": "East", "gender": "F"}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()["updated"], 1)
+        self.l1.refresh_from_db(); extra.refresh_from_db(); self.l2.refresh_from_db()
+        self.assertEqual((self.l1.gender, extra.gender, self.l2.gender), ("F", "M", ""))

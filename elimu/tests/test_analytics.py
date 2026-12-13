@@ -18,7 +18,7 @@ def learner(tenant, n, stream="East"):
         grade="Grade 8", stream=stream, guardian_name="G", guardian_phone="+254712345678", kdpa_consent_signed=True)
 
 
-class AnalyticsTests(TestCase):
+class AnalyticsBase(TestCase):
     def setUp(self):
         self.year = timezone.localdate().year
         self.a = paid_tenant(name="A", knec_code="A1")
@@ -44,6 +44,8 @@ class AnalyticsTests(TestCase):
     def get(self, user, **extra):
         return client_for(user, self.a).get(URL % self.year + "".join(f"&{k}={v}" for k, v in extra.items()))
 
+
+class AnalyticsTests(AnalyticsBase):
     def test_principal_style_view_sees_whole_school_numbers(self):
         r = self.get(self.hod).json()
         self.assertEqual(r["kpi"]["marks"], 3)
@@ -83,3 +85,65 @@ class AnalyticsTests(TestCase):
         body = {"subject_id": self.maths.id, "grade": "Grade 8", "name": "End", "term": 3, "year": self.year, "out_of": 100, "kind": "ENDTERM", "weight": 90}
         self.assertEqual(c.post("/api/v1/marks/assessments/", body, format="json").status_code, 400)  # 20 used + 90
         self.assertEqual(c.post("/api/v1/marks/assessments/", {**body, "weight": 80}, format="json").status_code, 201)
+
+
+class GenderAnalyticsTests(AnalyticsBase):
+    def add(self, n, gender, score):
+        l = learner(self.a, n)
+        l.gender = gender; l.save(update_fields=["gender"])
+        Mark.objects.create(tenant=self.a, assessment=self.m_exam, learner=l, score=Decimal(score))
+        return l
+
+    def test_girls_and_boys_means_per_subject_and_small_groups_are_hidden(self):
+        for i, sc in enumerate(("45", "40", "35")):          # 90, 80, 70 -> girls average 80
+            self.add(10 + i, "F", sc)
+        for i, sc in enumerate(("25", "20", "15")):          # 50, 40, 30 -> boys average 40
+            self.add(20 + i, "M", sc)
+        g = self.get(self.hod).json()["gender"]
+        girls, boys = g["series"]
+        self.assertEqual((girls["gender"], girls["learners"], girls["mean"]), ("Girls", 3, 80.0))
+        self.assertEqual((boys["gender"], boys["learners"], boys["mean"]), ("Boys", 3, 40.0))
+        self.assertEqual(g["subjects"], ["Mathematics"])
+        self.assertEqual(girls["values"], [80.0])
+        self.assertEqual(g["unrecorded"], 2)                 # l1 and l2 have no gender recorded
+
+    def test_a_group_smaller_than_three_learners_shows_no_figure(self):
+        self.add(10, "F", "45"); self.add(11, "F", "40")      # only two girls
+        for i in range(3):
+            self.add(20 + i, "M", "25")
+        girls, boys = self.get(self.hod).json()["gender"]["series"]
+        self.assertTrue(girls["hidden"]); self.assertIsNone(girls["mean"]); self.assertEqual(girls["values"], [None])
+        self.assertEqual(boys["mean"], 50.0)
+
+    def test_teacher_sees_only_own_subject_and_never_other_schools(self):
+        for i in range(3):
+            self.add(10 + i, "F", "45")
+        g = self.get(self.maths_t).json()["gender"]
+        self.assertEqual(g["subjects"], ["Mathematics"])
+        self.assertEqual(g["series"][0]["learners"], 3)
+
+    def test_levels_and_grade_comparison(self):
+        for i, sc in enumerate(("45", "40", "35")):          # 90, 80, 70 -> all Exceeding/Meeting
+            self.add(10 + i, "F", sc)
+        for i, sc in enumerate(("25", "20", "15")):          # 50, 40, 30
+            self.add(20 + i, "M", sc)
+        g = self.get(self.hod).json()["gender"]
+        girls, boys = g["levels"]
+        self.assertEqual(g["level_order"], ["EE", "ME", "AE", "BE"])
+        self.assertEqual(round(sum(girls["percent"]), 1), 100.0)
+        self.assertEqual(round(sum(boys["percent"]), 1), 100.0)
+        self.assertGreater(girls["percent"][0], boys["percent"][0])   # more girls at the top level
+        row = g["grades"][0]
+        self.assertEqual((row["girls"], row["boys"], row["gap"]), (80.0, 40.0, 40.0))
+
+    def test_small_groups_hidden_in_levels_and_grades(self):
+        self.add(10, "F", "45"); self.add(11, "F", "40")
+        for i in range(3):
+            self.add(20 + i, "M", "25")
+        g = self.get(self.hod).json()["gender"]
+        self.assertTrue(g["levels"][0]["hidden"])
+        self.assertEqual(g["levels"][0]["percent"], [None] * 4)
+        self.assertIsNone(g["grades"][0]["girls"]); self.assertIsNone(g["grades"][0]["gap"])
+
+    def test_parents_still_refused(self):
+        self.assertEqual(self.get(self.parent).status_code, 403)

@@ -17,6 +17,7 @@ from .attendance_views import GRADE_ORDER
 from .audit import log_event
 from .competency_views import _term_year
 from .fee_views import _money, charges_for, paid_for
+from .masking import mask_upi
 from .models import (AdmissionApplication, Assessment, AttendanceRecord, AuditLog, ClassAssignment, LearnerProfile, Mark,
                      ParentLink, SchoolTenant, SmsOutbox, SubjectAssignment, SubscriptionPayment, TenantMembership)
 from .permissions import otp_ok, resolve_membership
@@ -210,6 +211,12 @@ def _mask(phone):
     return p[:4] + "•" * max(len(p) - 7, 0) + p[-3:] if len(p) >= 8 else "•••"
 
 
+def _upi_shown(value: str) -> str:
+    """The NEMIS UPI, partly hidden like phone numbers. A placeholder issued at enrolment means the real UPI is still to come."""
+    v = (value or "").strip()
+    return "" if (not v or v.startswith("UPI-QUEUED")) else mask_upi(v)
+
+
 class PrincipalLearnersView(APIView):
     permission_classes = [IsPrincipal]
     throttle_scope = "analytics"
@@ -226,6 +233,60 @@ class PrincipalLearnersView(APIView):
         linked = set(ParentLink.objects.filter(tenant_id=tid).values_list("learner_id", flat=True))
         rows = list(qs.order_by("grade", "stream", "full_name")[:200])
         rows.sort(key=lambda l: (GRADE_ORDER.get(l.grade, 99), l.stream, l.full_name))
-        return Response({"results": [{"admission_number": l.admission_number, "full_name": l.full_name, "grade": l.grade, "stream": l.stream,
+        return Response({"results": [{"admission_number": l.admission_number, "full_name": l.full_name, "gender": l.get_gender_display() if l.gender else "", "gender_code": l.gender,
+                                      "nemis_upi": _upi_shown(l.nemis_upi), "grade": l.grade, "stream": l.stream,
                                       "guardian": l.guardian_name, "guardian_phone": _mask(l.guardian_phone), "parent_login": l.id in linked} for l in rows],
                          "shown": len(rows)})
+
+
+UPI_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9\-]{3,19}$")
+
+
+class PrincipalLearnerEditView(APIView):
+    """Set a learner's gender and NEMIS UPI. Only these two fields can be changed here."""
+    permission_classes = [IsPrincipal]
+    throttle_scope = "analytics"
+
+    def post(self, request, admission_number):
+        tid = request.active_membership.tenant_id
+        l = LearnerProfile.objects.filter(tenant_id=tid, admission_number=admission_number).first()
+        if l is None:
+            raise ValidationError("That learner was not found in your school.")
+        changed = []
+        if "gender" in request.data:
+            g = str(request.data.get("gender") or "").strip().upper()
+            if g not in ("", "F", "M"):
+                raise ValidationError({"gender": "Choose Female or Male."})
+            l.gender = g
+            changed.append("gender")
+        if "nemis_upi" in request.data:
+            u = str(request.data.get("nemis_upi") or "").strip()
+            if u and not UPI_RE.match(u):
+                raise ValidationError({"nemis_upi": "Use 4 to 20 letters, numbers or dashes."})
+            if u:
+                l.nemis_upi = u
+                changed.append("nemis_upi")
+        if not changed:
+            raise ValidationError("Nothing to change.")
+        l.save()
+        log_event(action="LEARNER_EDITED", object_type="LearnerProfile", object_id=str(l.id), request=request, tenant_id=tid, metadata={"fields": changed})
+        return Response({"ok": True})
+
+
+class PrincipalClassGenderView(APIView):
+    """Set gender for every learner of one class whose gender is still blank. Learners with a gender already are left alone."""
+    permission_classes = [IsPrincipal]
+    throttle_scope = "analytics"
+
+    def post(self, request):
+        tid = request.active_membership.tenant_id
+        g = str(request.data.get("gender") or "").strip().upper()
+        if g not in ("F", "M"):
+            raise ValidationError({"gender": "Choose Female or Male."})
+        grade = str(request.data.get("grade") or "")
+        stream = str(request.data.get("stream") or "")
+        if not grade or not stream:
+            raise ValidationError("Choose a class.")
+        n = LearnerProfile.objects.filter(tenant_id=tid, grade=grade, stream=stream, gender="").update(gender=g)
+        log_event(action="CLASS_GENDER_SET", object_type="LearnerProfile", object_id=f"{grade}|{stream}", request=request, tenant_id=tid, metadata={"gender": g, "count": n})
+        return Response({"ok": True, "updated": n})

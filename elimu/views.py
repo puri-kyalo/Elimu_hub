@@ -7,6 +7,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.signing import BadSignature, SignatureExpired, TimestampSigner
 from django.http import FileResponse
 from django.urls import reverse
+from django.db.models import Case, IntegerField, When
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
@@ -51,7 +52,11 @@ class AdmissionApplicationViewSet(
 
     def get_queryset(self):
         membership = self.request.active_membership  # set by the permission class after proving tenant membership
-        return AdmissionApplication.objects.filter(tenant_id=membership.tenant_id).select_related("enrolled_learner")
+        qs = AdmissionApplication.objects.filter(tenant_id=membership.tenant_id).select_related("enrolled_learner")
+        if self.action == "list":
+            # people still waiting come first, newest first; already-enrolled ones follow, so a new application is never hidden on a later page
+            qs = qs.annotate(_done=Case(When(status=AdmissionApplication.Status.APPROVED_ENROLLED, then=1), default=0, output_field=IntegerField())).order_by("_done", "-created_at", "-id")
+        return qs
 
     def get_serializer_class(self):
         if self.action == "create":

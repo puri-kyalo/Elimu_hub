@@ -19,6 +19,7 @@ KIND_LABEL = {"CAT": "CAT", "MIDTERM": "Mid-term", "SBA": "SBA", "ENDTERM": "End
 STORE_GROUPS = [("PP1–G3", {"PP1", "PP2", "Grade 1", "Grade 2", "Grade 3"}), ("G4–G6", {"Grade 4", "Grade 5", "Grade 6"}),
                 ("G7–G9", {"Grade 7", "Grade 8", "Grade 9"}), ("G10–G12", {"Grade 10", "Grade 11", "Grade 12"})]
 ATTENDANCE_DAYS = 30
+GENDER_MIN_LEARNERS = 3   # a boys/girls figure for fewer learners than this is hidden, so one child can never be picked out
 
 
 def _mean(values):
@@ -73,7 +74,7 @@ class AnalyticsOverviewView(APIView):
 
         FIELDS = ("score", "assessment_id", "assessment__out_of", "assessment__subject__name", "assessment__grade",
                   "assessment__term", "assessment__year", "assessment__name", "assessment__kind", "assessment__weight",
-                  "assessment__created_at", "learner_id", "learner__stream")
+                  "assessment__created_at", "learner_id", "learner__stream", "learner__gender")
         year_rows = [self._row(t) for t in Mark.objects.filter(marks_vis, assessment__year=year).values_list(*FIELDS)]
         term_rows = [r for r in year_rows if r["term"] == term]
         scoped_term = [r for r in term_rows if self._in_scope(r, scope, grade, stream)]
@@ -92,6 +93,56 @@ class AnalyticsOverviewView(APIView):
             per_assessment.setdefault(r["aid"], {"label": f"T{r['term']} {r['name']}", "key": (r["term"], r["created"]), "vals": []})["vals"].append(r["pct"])
         points = sorted(per_assessment.values(), key=lambda p: p["key"])[-24:]
         progression = {"labels": [p["label"] for p in points], "values": [_mean(p["vals"]) for p in points]}
+
+        # 9. girls and boys: mean attainment per subject in the chosen term, for the chosen class or grade
+        g_sub = defaultdict(lambda: defaultdict(list))
+        g_learners = defaultdict(set)
+        for r in scoped_term:
+            if r["gender"] in ("F", "M"):
+                g_sub[r["gender"]][r["subject"]].append(r["pct"])
+                g_learners[r["gender"]].add(r["lid"])
+        g_subjects = sorted({s for gd in g_sub.values() for s in gd})
+        series = []
+        for code, name in (("F", "Girls"), ("M", "Boys")):
+            n = len(g_learners[code])
+            shown = n >= GENDER_MIN_LEARNERS
+            allv = [v for vs in g_sub[code].values() for v in vs]
+            series.append({"gender": name, "learners": n, "hidden": bool(n) and not shown,
+                           "mean": _mean(allv) if shown else None,
+                           "values": [_mean(g_sub[code].get(s, [])) if shown else None for s in g_subjects]})
+        unrecorded = len({r["lid"] for r in scoped_term if r["gender"] not in ("F", "M")})
+        # each learner's own average across everything in the selection, placed in a CBC level (EE/ME/AE/BE)
+        per_learner = defaultdict(list)
+        for r in scoped_term:
+            if r["gender"] in ("F", "M"):
+                per_learner[(r["gender"], r["lid"])].append(r["pct"])
+        lvl = {"F": defaultdict(int), "M": defaultdict(int)}
+        for (code, _lid), vals in per_learner.items():
+            lvl[code][band4(sum(vals) / len(vals))] += 1
+        level_order = ["EE", "ME", "AE", "BE"]
+        levels = []
+        for code, name in (("F", "Girls"), ("M", "Boys")):
+            n = len(g_learners[code])
+            shown = n >= GENDER_MIN_LEARNERS
+            levels.append({"gender": name, "learners": n, "hidden": bool(n) and not shown,
+                           "percent": [round(lvl[code][b] * 100 / n, 1) if shown and n else None for b in level_order],
+                           "counts": [lvl[code][b] if shown else None for b in level_order]})
+        # girls against boys in every grade the caller may see (whole school for the principal and HOD)
+        by_grade = defaultdict(lambda: {"F": [], "M": []})
+        grade_learners = defaultdict(lambda: {"F": set(), "M": set()})
+        for r in term_rows:
+            if r["gender"] in ("F", "M") and (stream == "ALL" or r["stream"] == stream):
+                by_grade[r["grade"]][r["gender"]].append(r["pct"])
+                grade_learners[r["grade"]][r["gender"]].add(r["lid"])
+        grades = []
+        for gname in sorted(by_grade, key=lambda x: GRADE_ORDER.get(x, 99)):
+            nf, nm = len(grade_learners[gname]["F"]), len(grade_learners[gname]["M"])
+            gm = _mean(by_grade[gname]["F"]) if nf >= GENDER_MIN_LEARNERS else None
+            bm = _mean(by_grade[gname]["M"]) if nm >= GENDER_MIN_LEARNERS else None
+            grades.append({"grade": gname, "girls": gm, "boys": bm, "girls_n": nf, "boys_n": nm,
+                           "gap": round(gm - bm, 1) if gm is not None and bm is not None else None})
+        gender = {"subjects": g_subjects, "series": series, "unrecorded": unrecorded, "min_learners": GENDER_MIN_LEARNERS,
+                  "levels": levels, "level_order": level_order, "grades": grades}
 
         # 4. assessment types in the chosen term (CAT 1, CAT 2, SBA, End-term ...)
         groups = {}
@@ -180,7 +231,7 @@ class AnalyticsOverviewView(APIView):
             "kpi": {"mean": mean, "level": band4(mean) if mean is not None else "", "marks": len(all_pct),
                     "attendance": _rate(recent)},
             "streams": streams, "progression": progression, "competencies": competencies, "kinds": kinds,
-            "scatter": scatter, "fees": fees, "store": store, "heatmap": heatmap,
+            "scatter": scatter, "fees": fees, "store": store, "heatmap": heatmap, "gender": gender,
         })
 
     @staticmethod
@@ -202,9 +253,9 @@ class AnalyticsOverviewView(APIView):
 
     @staticmethod
     def _row(t):
-        score, aid, out_of, subject, grade, term, _year, name, kind, weight, created, lid, stream = t
+        score, aid, out_of, subject, grade, term, _year, name, kind, weight, created, lid, stream, gender = t
         return {"pct": float(score) * 100 / out_of, "aid": aid, "subject": subject, "grade": grade, "term": term, "name": name,
-                "kind": kind, "weight": weight, "created": created, "lid": lid, "stream": stream}
+                "kind": kind, "weight": weight, "created": created, "lid": lid, "stream": stream, "gender": gender}
 
     @staticmethod
     def _in_scope(r, scope, grade, stream):

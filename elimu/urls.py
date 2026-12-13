@@ -8,7 +8,7 @@ from .analytics_views import AnalyticsOverviewView
 from .competency_views import CompetencyClassesView, CompetencyRatingView
 from .fee_views import FeeItemView, FeeLedgerView, FeeOptInView, FeePaymentView, FeeReverseView, FeeStatementView
 from .report_views import ParentChildrenView, ParentFeesView, ParentReportView, TermReportView
-from .principal_views import PrincipalActivityView, PrincipalLearnersView, PrincipalOverviewView, PrincipalSmsView, PrincipalStaffView
+from .principal_views import PrincipalActivityView, PrincipalClassGenderView, PrincipalLearnerEditView, PrincipalLearnersView, PrincipalOverviewView, PrincipalSmsView, PrincipalStaffView
 from .manage_views import (ManageClassTeacherView, ManageParentLinkView, ManageSetupView, ManageSubjectTeacherView, ManageSubjectView, ManageUserActionView, ManageUserView, ManageLearnerAccountView)
 from .teaching_views import (TeachingCoverageView, TeachingDocActionView, TeachingDocDetailView, TeachingDocListView, TeachingDocVerifyView, TeachingOptionsView)
 from .clash_views import ClashEndView, ClashJoinView, ClashResultsView, ClashSessionDetailView, ClashSessionsView
@@ -72,6 +72,8 @@ urlpatterns = [
     path("api/v1/principal/activity/", PrincipalActivityView.as_view(), name="principal-activity"),
     path("api/v1/principal/sms/", PrincipalSmsView.as_view(), name="principal-sms"),
     path("api/v1/principal/learners/", PrincipalLearnersView.as_view(), name="principal-learners"),
+    path("api/v1/principal/learners/class-gender/", PrincipalClassGenderView.as_view(), name="principal-class-gender"),
+    path("api/v1/principal/learners/<str:admission_number>/edit/", PrincipalLearnerEditView.as_view(), name="principal-learner-edit"),
     path("api/v1/principal/manage/setup/", ManageSetupView.as_view(), name="manage-setup"),
     path("api/v1/principal/manage/users/", ManageUserView.as_view(), name="manage-users"),
     path("api/v1/principal/manage/users/<str:username>/<str:action>/", ManageUserActionView.as_view(), name="manage-user-action"),
