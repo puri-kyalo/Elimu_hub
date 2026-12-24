@@ -9,13 +9,15 @@ from .competency_views import CompetencyClassesView, CompetencyRatingView
 from .fee_views import FeeItemView, FeeLedgerView, FeeOptInView, FeePaymentView, FeeReverseView, FeeStatementView
 from .report_views import ParentChildrenView, ParentFeesView, ParentReportView, TermReportView
 from .principal_views import PrincipalActivityView, PrincipalClassGenderView, PrincipalLearnerEditView, PrincipalLearnersView, PrincipalOverviewView, PrincipalSmsView, PrincipalStaffView
-from .manage_views import (ManageClassTeacherView, ManageParentLinkView, ManageSetupView, ManageSubjectTeacherView, ManageSubjectView, ManageUserActionView, ManageUserView, ManageLearnerAccountView)
+from .manage_views import (ManageClassTeacherView, ManageParentLinkView, ManageSetupView, ManageSubjectTeacherView, ManageSubjectView, ManageUserActionView, ManageUserView, ManageLearnerAccountView, ManageBulkLoginsView)
 from .teaching_views import (TeachingCoverageView, TeachingDocActionView, TeachingDocDetailView, TeachingDocListView, TeachingDocVerifyView, TeachingOptionsView)
 from .clash_views import ClashEndView, ClashJoinView, ClashResultsView, ClashSessionDetailView, ClashSessionsView
 from .rubric_views import RubricDetailView, RubricListView
 from .notice_views import NoticeDetailView, NoticeListView
 from .timetable_views import TimetableClassView, TimetableMineView, TimetableOptionsView, TimetableSlotView, LearnerMeView, PeriodTimesView
 from .mpesa_fee_views import MpesaDismissView, MpesaFeeConfirmView, MpesaInboxView, MpesaResolveView, MpesaSimulateView
+from .fee_views import FeeItemChangeView
+from .stk_fee_views import FeeStkCallbackView, FeeStkRequestView, FeeStkSimulateView, FeeStkStatusView, FeeStkInfoView
 
 from .auth_views import CsrfView, PasswordChangeView, LoginView, LogoutView, MeView, OtpConfirmView, OtpEnrollView
 from .store_views import (
@@ -84,6 +86,7 @@ urlpatterns = [
     path("api/v1/principal/manage/subject-teachers/<int:pk>/", ManageSubjectTeacherView.as_view(), name="manage-subject-teacher"),
     path("api/v1/principal/manage/parent-links/", ManageParentLinkView.as_view(), name="manage-parent-links"),
     path("api/v1/principal/manage/parent-links/<int:pk>/", ManageParentLinkView.as_view(), name="manage-parent-link"),
+    path("api/v1/principal/manage/bulk-logins/", ManageBulkLoginsView.as_view(), name="manage-bulk-logins"),
     path("api/v1/teaching/options/", TeachingOptionsView.as_view(), name="teaching-options"),
     path("api/v1/teaching/docs/", TeachingDocListView.as_view(), name="teaching-docs"),
     path("api/v1/teaching/docs/<uuid:pk>/", TeachingDocDetailView.as_view(), name="teaching-doc"),
@@ -112,4 +115,10 @@ urlpatterns = [
     path("api/v1/fees/mpesa/inbox/<int:pk>/resolve/", MpesaResolveView.as_view(), name="mpesa-fee-resolve"),
     path("api/v1/fees/mpesa/inbox/<int:pk>/dismiss/", MpesaDismissView.as_view(), name="mpesa-fee-dismiss"),
     path("api/v1/fees/mpesa/simulate/", MpesaSimulateView.as_view(), name="mpesa-fee-simulate"),
+    path("api/v1/fees/items/<int:pk>/", FeeItemChangeView.as_view(), name="fee-item-change"),
+    path("api/v1/fees/stk/", FeeStkRequestView.as_view(), name="fee-stk"),
+    path("api/v1/fees/stk/<uuid:pk>/", FeeStkStatusView.as_view(), name="fee-stk-status"),
+    path("api/v1/fees/stk/<uuid:pk>/simulate/", FeeStkSimulateView.as_view(), name="fee-stk-simulate"),
+    path("api/v1/fees/mpesa/stk-callback/<str:token>/", FeeStkCallbackView.as_view(), name="fee-stk-callback"),
+    path("api/v1/fees/stk/info/", FeeStkInfoView.as_view(), name="fee-stk-info"),
 ]

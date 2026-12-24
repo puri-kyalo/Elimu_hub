@@ -11,7 +11,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from .audit import log_event
 from .malware import MalwareFound, ScanUnavailable, scan_upload
 from .models import (
-    AdmissionApplication, Assessment, AttendanceRecord, AuditLog, ClassAssignment, CompetencyRating, FeeItem, FeeOptIn, FeePayment, Mark, ParentLink, TeachingDocument, Rubric, ClashSession, Notice, TimetableSlot, PeriodTime, LearnerLink, SchoolMpesaAccount, MpesaFeeReceipt, Subject, SubjectAssignment, LearnerProfile, PaymentIntent, SmsOutbox, Resource, ResourceEntitlement,
+    AdmissionApplication, Assessment, AttendanceRecord, AuditLog, ClassAssignment, CompetencyRating, FeeItem, FeeOptIn, FeePayment, Mark, ParentLink, TeachingDocument, Rubric, ClashSession, Notice, TimetableSlot, PeriodTime, LearnerLink, SchoolMpesaAccount, MpesaFeeReceipt, Subject, SubjectAssignment, LearnerProfile, FeeStkRequest, PaymentIntent, SmsOutbox, Resource, ResourceEntitlement,
     SchoolTenant, SubscriptionPayment, TenantMembership,
 )
 from .securepaths import resolve_under
@@ -336,8 +336,13 @@ class TimetableSlotAdmin(ReadOnlyAdmin):
 class SchoolMpesaAccountAdmin(admin.ModelAdmin):
     """Platform owner only. The address below is what you register with Safaricom for this school's paybill or till."""
     list_display = ("tenant", "shortcode", "is_active")
-    fields = ("tenant", "shortcode", "is_active", "confirmation_url")
-    readonly_fields = ("confirmation_url",)
+    fields = ("tenant", "shortcode", "is_active", "confirmation_url",
+              "stk_kind", "stk_party_b", "stk_consumer_key", "stk_consumer_secret", "stk_passkey", "stk_callback_url")
+    readonly_fields = ("confirmation_url", "stk_callback_url")
+
+    def stk_callback_url(self, obj):
+        from django.conf import settings
+        return f"{settings.PUBLIC_BASE_URL}/api/v1/fees/mpesa/stk-callback/{obj.token}/" if obj and obj.pk else "Shown after you save."
 
     def confirmation_url(self, obj):
         from django.conf import settings
@@ -381,3 +386,9 @@ class ClashSessionAdmin(ReadOnlyAdmin):
 from .platform_console import install as _install_platform_console  # noqa: E402
 
 _install_platform_console(admin.site)
+
+
+@admin.register(FeeStkRequest)
+class FeeStkRequestAdmin(ReadOnlyAdmin):
+    list_display = ("created_at", "tenant", "learner", "amount_kes", "status", "receipt")
+    exclude = ("msisdn",)

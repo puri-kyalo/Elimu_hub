@@ -39,6 +39,13 @@ class TimetableTests(TestCase):
         self.assertEqual(TimetableSlot.objects.count(), 1)
         self.assertEqual(TimetableSlot.objects.get().teacher, self.t2)
 
+    def test_saturday_lessons_can_be_set_and_are_seen(self):
+        self.assertEqual(self.put(day=6).status_code, 201)
+        week = client_for(self.par, self.a).get("/api/v1/timetable/class/?grade=Grade 6&stream=East").json()
+        self.assertEqual(week["days"][5], "Saturday")
+        self.assertEqual([s["day"] for s in week["slots"]], [6])
+        self.assertEqual(client_for(self.t1, self.a).get("/api/v1/timetable/mine/").json()["slots"][0]["day"], 6)
+
     def test_teacher_and_parent_cannot_edit(self):
         self.assertEqual(self.put(self.t1).status_code, 403)
         self.assertEqual(self.put(self.par).status_code, 403)
@@ -54,7 +61,8 @@ class TimetableTests(TestCase):
         self.assertEqual(self.put(stream="West", period=2).status_code, 201)
 
     def test_validation(self):
-        self.assertEqual(self.put(day=6).status_code, 400)
+        self.assertEqual(self.put(day=7).status_code, 400)
+        self.assertEqual(self.put(day=0).status_code, 400)
         self.assertEqual(self.put(period=11).status_code, 400)
         self.assertEqual(self.put(subject_id=99999).status_code, 400)
         self.assertEqual(self.put(grade="Grade 99").status_code, 400)

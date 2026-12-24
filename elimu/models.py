@@ -432,9 +432,49 @@ class SchoolMpesaAccount(models.Model):
     shortcode = models.CharField(max_length=12)
     token = models.CharField(max_length=40, unique=True, default=_new_mpesa_token, editable=False)
     is_active = models.BooleanField(default=True)
+    # Optional: lets parents and the bursar send a payment request to a phone (M-Pesa Express). Needs the school's own Daraja app.
+    stk_kind = models.CharField(max_length=10, choices=[("PAYBILL", "Paybill"), ("BUYGOODS", "Till (Buy Goods)")], default="PAYBILL")
+    stk_party_b = models.CharField("Till number (Buy Goods only)", max_length=12, blank=True, default="")
+    stk_consumer_key = EncryptedCharField(blank=True, default="")
+    stk_consumer_secret = EncryptedCharField(blank=True, default="")
+    stk_passkey = EncryptedCharField(blank=True, default="")
 
     def __str__(self):
         return f"{self.tenant} ({self.shortcode})"
+
+    @property
+    def stk_ready(self):
+        return bool(self.is_active and self.stk_consumer_key and self.stk_consumer_secret and self.stk_passkey)
+
+
+class FeeStkRequest(models.Model):
+    """A payment request sent to a parent's phone for school fees. When it is paid, the money is recorded like any other M-Pesa fee payment."""
+
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Waiting for approval"
+        PAID = "PAID", "Paid"
+        FAILED = "FAILED", "Not paid"
+        EXPIRED = "EXPIRED", "Expired"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    tenant = models.ForeignKey(SchoolTenant, on_delete=models.CASCADE)
+    learner = models.ForeignKey(LearnerProfile, on_delete=models.CASCADE, related_name="+")
+    term = models.PositiveSmallIntegerField()
+    year = models.PositiveSmallIntegerField()
+    amount_kes = models.DecimalField(max_digits=10, decimal_places=2)
+    msisdn = EncryptedCharField()
+    checkout_request_id = models.CharField(max_length=80, blank=True, default="", db_index=True)
+    status = models.CharField(max_length=8, choices=Status.choices, default=Status.PENDING)
+    result_desc = models.CharField(max_length=200, blank=True, default="")
+    receipt = models.CharField(max_length=12, blank=True, default="")
+    simulated = models.BooleanField(default=False)
+    requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    fee_payment = models.ForeignKey("FeePayment", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["tenant", "learner", "status"])]
 
 
 class MpesaFeeReceipt(models.Model):

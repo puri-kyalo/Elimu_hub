@@ -42,25 +42,43 @@
     return n;
   };
 
-  const FIELD = 'width:100%;box-sizing:border-box;padding:10px 12px;margin:4px 0 12px;border:1px solid #94a3b8;border-radius:10px;font:15px system-ui,sans-serif;';
-  const LABEL = 'font:600 13px system-ui,sans-serif;color:#0f172a;';
+  const FIELD = 'width:100%;box-sizing:border-box;padding:12px 14px;margin:6px 0 14px;border:1.5px solid #cbd5e1;border-radius:12px;background:#f8fafc;font:16px system-ui,sans-serif;color:#0f172a;transition:border-color .15s,box-shadow .15s;';
+  const LABEL = 'font:700 12px system-ui,sans-serif;color:#334155;letter-spacing:.04em;text-transform:uppercase;';
+  if (!document.getElementById('elimu-login-css')) {
+    const st = document.createElement('style'); st.id = 'elimu-login-css';
+    st.textContent = '#elimu-login input:focus{outline:none;border-color:#059669!important;background:#fff!important;box-shadow:0 0 0 4px rgba(5,150,105,.18)}'
+      + '#elimu-login button[type=submit]:hover{filter:brightness(1.08)}#elimu-login button[type=submit]:active{transform:translateY(1px)}'
+      + '#elimu-login .elimu-chip{display:inline-block;margin:0 6px 6px 0;padding:4px 10px;border-radius:999px;background:#ecfdf5;color:#065f46;font:700 12px system-ui,sans-serif}';
+    document.head.append(st);
+  }
 
   const PORTAL = /(^|[?&])portal=1(&|$)/.test(location.search);   // the link parents and learners are given
-  const user = el('input', { id: 'elimu-user', type: 'text', autocomplete: 'username', required: '', style: FIELD });
-  const pass = el('input', { id: 'elimu-pass', type: 'password', autocomplete: 'current-password', required: '', style: FIELD });
-  const code = el('input', { id: 'elimu-otp', type: 'text', inputmode: 'numeric', maxlength: '6', autocomplete: 'one-time-code', style: FIELD });
+  const user = el('input', { id: 'elimu-user', type: 'text', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', required: '', placeholder: PORTAL ? 'e.g. adm-2026-0001' : 'Username', style: FIELD });
+  const pass = el('input', { id: 'elimu-pass', type: 'password', autocomplete: 'current-password', required: '', placeholder: 'Password', style: FIELD + 'padding-right:70px;' });
+  const peek = el('button', { type: 'button', 'aria-label': 'Show or hide password', style: 'position:absolute;right:8px;top:12px;padding:6px 10px;border:0;border-radius:8px;background:#e2e8f0;color:#334155;font:700 12px system-ui,sans-serif;cursor:pointer;',
+    onclick: () => { const show = pass.type === 'password'; pass.type = show ? 'text' : 'password'; peek.textContent = show ? 'Hide' : 'Show'; } }, 'Show');
+  const passWrap = el('div', { style: 'position:relative' }, pass, peek);
+  const code = el('input', { id: 'elimu-otp', type: 'text', inputmode: 'numeric', maxlength: '6', autocomplete: 'one-time-code', placeholder: '123456', style: FIELD + 'letter-spacing:.3em;text-align:center;font-size:20px;' });
   const codeWrap = el('div', { style: 'display:none' }, el('label', { for: 'elimu-otp', style: LABEL }, '6-digit code from your authenticator app'), code);
   const keyBox = el('div', { style: 'display:none;margin-bottom:12px;padding:10px;background:#ecfdf5;border:1px solid #6ee7b7;border-radius:10px;font:13px system-ui,sans-serif;color:#064e3b;' });
   const msg = el('p', { role: 'alert', style: 'min-height:20px;margin:0 0 10px;font:600 13px system-ui,sans-serif;color:#b91c1c;' });
-  const button = el('button', { type: 'submit', style: 'width:100%;padding:12px;border:0;border-radius:10px;background:#065f46;color:#fff;font:700 15px system-ui,sans-serif;cursor:pointer;' }, 'Sign in');
+  const button = el('button', { type: 'submit', style: 'width:100%;padding:14px;border:0;border-radius:12px;background:linear-gradient(135deg,#047857,#065f46);color:#fff;font:800 16px system-ui,sans-serif;cursor:pointer;box-shadow:0 8px 20px rgba(6,95,70,.35);' }, 'Sign in');
 
-  const form = el('form', { novalidate: '', style: 'background:#fff;border-radius:18px;padding:28px;width:min(92vw,380px);box-shadow:0 20px 60px rgba(0,0,0,.35);' },
-    el('h1', { style: 'margin:0 0 4px;font:800 22px system-ui,sans-serif;color:#064e3b;' }, PORTAL ? 'Student and Parent Portal' : 'Elimu Hub'),
-    el('p', { style: 'margin:0 0 18px;font:14px system-ui,sans-serif;color:#475569;' }, PORTAL ? 'Sign in with the username and password from your school. First time? Use the temporary password you were given and you will be asked to choose your own. Forgot it? Ask the school office.' : 'Sign in to continue'),
+  const chips = PORTAL ? el('div', { style: 'margin:0 0 16px' }, ...['Results', 'Fee balance', 'Timetable', 'Notices'].map((t) => el('span', { class: 'elimu-chip' }, t))) : '';
+  const form = el('form', { novalidate: '', style: 'background:#fff;border-radius:22px;padding:30px 28px;width:min(92vw,400px);box-shadow:0 24px 70px rgba(0,0,0,.4);' },
+    el('h1', { style: 'margin:0 0 6px;font:800 24px system-ui,sans-serif;color:#064e3b;' }, PORTAL ? 'Welcome back' : 'Sign in'),
+    el('p', { style: 'margin:0 0 16px;font:14px/1.5 system-ui,sans-serif;color:#475569;' }, PORTAL ? 'Use the username and temporary password from your school. First time? You will be asked to choose your own password.' : 'Sign in to continue'),
+    chips,
     el('label', { for: 'elimu-user', style: LABEL }, 'Username'), user,
-    el('label', { for: 'elimu-pass', style: LABEL }, 'Password'), pass,
-    codeWrap, keyBox, msg, button);
-  const overlay = el('div', { id: 'elimu-login', style: 'position:fixed;inset:0;z-index:99999;background:rgba(6,78,59,.96);display:none;align-items:center;justify-content:center;' }, form);
+    el('label', { for: 'elimu-pass', style: LABEL }, 'Password'), passWrap,
+    codeWrap, keyBox, msg, button,
+    el('p', { style: 'margin:16px 0 0;text-align:center;font:13px system-ui,sans-serif;color:#64748b;' }, PORTAL ? 'Forgot your password? Ask the school office to reset it.' : ''));
+  const brand = el('div', { style: 'text-align:center;margin-bottom:18px;color:#fff;' },
+    el('div', { style: 'width:64px;height:64px;margin:0 auto 10px;border-radius:18px;background:#fbbf24;color:#064e3b;display:flex;align-items:center;justify-content:center;font:900 24px system-ui,sans-serif;box-shadow:0 10px 25px rgba(0,0,0,.3);' }, 'EH'),
+    el('div', { style: 'font:800 20px system-ui,sans-serif;' }, PORTAL ? 'Student and Parent Portal' : 'Elimu Hub \u00D7 Elimu Library Kenya'),
+    el('div', { style: 'margin-top:2px;font:13px system-ui,sans-serif;color:#a7f3d0;' }, PORTAL ? 'Your child\u2019s school life in one place' : 'PP1\u2013Grade 12 CBC school management'));
+  const foot = el('p', { style: 'margin:16px 0 0;text-align:center;font:12px system-ui,sans-serif;color:#6ee7b7;' }, 'Your information is private and protected under the Kenya Data Protection Act (2019).');
+  const overlay = el('div', { id: 'elimu-login', style: 'position:fixed;inset:0;z-index:99999;background:radial-gradient(circle at 20% 10%,#047857 0%,#064e3b 45%,#022c22 100%);display:none;flex-direction:column;align-items:center;justify-content:center;padding:20px 16px;overflow:auto;' }, brand, form, foot);
 
   let stage = 'password'; // password -> otp (existing 2FA) | enroll (first login)
   const say = (t) => { msg.textContent = t; };
@@ -1035,7 +1053,29 @@
     }
   }
 
-  function renderFamilyFees(F, fee) {
+  // ---- payment request: sends an M-Pesa prompt to a phone, then waits for the answer
+  async function requestFeePayment(learnerId, term, year, balance, done) {
+    const am = prompt(`How much to pay now, in KES? (balance ${Math.round(balance).toLocaleString()})`, String(Math.max(0, Math.floor(balance))));
+    if (am === null) return;
+    const ph = prompt('M-Pesa number to send the request to, like 0712345678. Leave empty to use the number the school has on file.', '');
+    if (ph === null) return;
+    const r = await api.request('/api/v1/fees/stk/', { json: { learner_id: learnerId, term, year, amount: am.trim(), phone: ph.trim() } });
+    if (!r.ok) { showToast('Not sent: ' + errorText(r), 'danger'); return; }
+    const id = r.data.id;
+    if (r.data.simulated) {
+      const ok = confirm('TEST MODE (no real money). Press OK to pretend the parent approved the payment, or Cancel to pretend they declined.');
+      await api.request(`/api/v1/fees/stk/${id}/simulate/`, { json: { outcome: ok ? 'pay' : 'cancel' } });
+    } else showToast('Request sent. Approve it on the phone with your M-Pesa PIN.', 'success');
+    for (let i = 0; i < 25; i += 1) {
+      const s = await api.request(`/api/v1/fees/stk/${id}/`, { method: 'GET' });
+      if (s.ok && s.data.status === 'PAID') { showToast(`Payment received (${s.data.receipt}). Thank you.`, 'success'); if (done) await done(); return; }
+      if (s.ok && s.data.status !== 'PENDING') { showToast(`Not paid: ${s.data.message || s.data.status_name}`, 'danger'); return; }
+      await new Promise((res) => setTimeout(res, 4000));
+    }
+    showToast('Still waiting. If you approved the prompt, the payment will show up shortly.', 'info');
+  }
+
+  function renderFamilyFees(F, fee, learnerId, onPaid) {
     F.replaceChildren(mkEl('p', 'text-sm font-extrabold text-slate-900', 'School fees'));
     if (!fee.ok) { F.append(mkEl('p', 'text-slate-500', errorText(fee))); return; }
     const f = fee.data;
@@ -1052,7 +1092,23 @@
       F.append(mkEl('p', 'font-bold text-slate-700 pt-2', `Payments received in Term ${f.term}`));
       f.payments.forEach((p) => F.append(mkEl('p', 'font-mono' + (p.reversed ? ' line-through text-slate-400' : ''), `${p.received_on} · ${p.source}${p.reference ? ' ' + p.reference : ''} · ${kesP(p.amount)}${p.reversed ? ' (reversed)' : ''}`)));
     }
-    F.append(mkEl('p', 'text-[11px] text-slate-500 pt-2', 'Pay to the school\'s paybill or till and give the admission number as the account. The school will record it, and it will appear here.'));
+    const due = f.terms.find((t) => t.balance > 0);
+    if (due) {
+      const box = mkEl('div', 'pt-2 space-y-1');
+      F.append(box);
+      api.request('/api/v1/fees/stk/info/', { method: 'GET' }).then((r) => {
+        const i = r.ok ? r.data : { online: false, mpesa: false };
+        if (i.online && learnerId && api.role === 'PARENT') {
+          const pb = mkEl('button', 'px-4 py-2 rounded-xl bg-emerald-800 text-white font-bold cursor-pointer', `Pay Term ${due.term} fees now (M-Pesa)`); pb.type = 'button';
+          pb.addEventListener('click', () => requestFeePayment(learnerId, due.term, f.year, due.balance, onPaid));
+          box.append(pb, mkEl('p', 'text-[11px] text-slate-500', 'You will get an M-Pesa prompt on your phone. Enter your PIN to pay. It will appear here once paid.'));
+        } else if (i.mpesa) {
+          box.append(mkEl('p', 'text-[11px] text-slate-600', `Pay by M-Pesa to ${i.kind === 'BUYGOODS' ? 'Till number' : 'Paybill'} ${i.number}. Use ${f.learner.admission_number} as the account number. The school records it and it will appear here.`));
+        } else {
+          box.append(mkEl('p', 'text-[11px] text-slate-600', 'Please pay at the school office or the school\'s bank account and keep the receipt. The bursar will record the payment and it will appear here.'));
+        }
+      });
+    }
   }
 
   async function loadParent() {
@@ -1065,7 +1121,7 @@
     pa.msg.textContent = '';
 
     renderFamilyReport(pa.report, rep);
-    renderFamilyFees(pa.fees, fee);
+    renderFamilyFees(pa.fees, fee, id, loadParent);
     renderParentLibrary();
   }
 
@@ -1260,8 +1316,8 @@
       });
       return b;
     };
-    const draw = (rs) => list.replaceChildren(dTable(['Adm no', 'Learner', 'Gender', 'NEMIS UPI', 'Class', 'Guardian', 'Guardian phone', 'Parent login', ''],
-      rs.map((l) => [l.admission_number, l.full_name, l.gender || '-', l.nemis_upi || 'Pending', `${l.grade} ${l.stream}`, l.guardian, l.guardian_phone, l.parent_login ? 'Yes' : 'No', dBtns(editBtn(l))]), 'No learners found.'));
+    const draw = (rs) => list.replaceChildren(dTable(['Adm no', 'Learner', 'Gender', 'NEMIS UPI', 'Class', 'Guardian', 'Guardian phone', 'Learner login', 'Parent login', ''],
+      rs.map((l) => [l.admission_number, l.full_name, l.gender || '-', l.nemis_upi || 'Pending', `${l.grade} ${l.stream}`, l.guardian, l.guardian_phone, l.learner_login ? 'Yes' : 'No', l.parent_login ? 'Yes' : 'No', dBtns(editBtn(l))]), 'No learners found.'));
     draw(rows);
     let t = null;
     search.addEventListener('input', () => { clearTimeout(t); t = setTimeout(reload, 300); });
@@ -1280,7 +1336,11 @@
       if (r.ok) { showToast(`${r.data.updated} learner(s) updated.`, 'success'); await reload(); } else showToast('Not done: ' + errorText(r), 'danger');
     });
     bar.append(cs, gs, go);
-    pr.body.replaceChildren(bar, search, list, mkEl('p', 'text-[11px] text-slate-500', 'Showing up to 200 learners. Use search to find others. Tip: for a mixed class, set the majority for the class, then press Edit on the others.'));
+    const missing = d.results.filter((l) => !l.learner_login || !l.parent_login).length;
+    const help = mkEl('div', 'flex flex-wrap items-center gap-2 border border-emerald-200 rounded-xl p-3 bg-emerald-50 mb-3');
+    help.append(mkEl('span', 'text-xs font-bold text-emerald-900 flex-1', missing ? `${missing} learner(s) here are missing a learner login or a parent login. Create them for a whole class at once, with a printable sheet of passwords.` : 'Every learner shown has a learner login and a parent login.'),
+      mgBtn('Create logins (Manage)', () => showPrincipalTab('manage')));
+    pr.body.replaceChildren(help, bar, search, list, mkEl('p', 'text-[11px] text-slate-500', 'Showing up to 200 learners. Use search to find others. Tip: for a mixed class, set the majority for the class, then press Edit on the others.'));
   }
 
   document.addEventListener('elimu:signed-in', () => { initPrincipal(); });
@@ -1369,8 +1429,64 @@
         if (!r.ok) return showToast('Not created: ' + errorText(r), 'danger');
         showSecret(`Login created for ${lA.value.trim()}`, r.data.username, r.data.temporary_password); await loadPrincipalManage();
       })));
+    // a login for every learner (and guardian) of one class, printed on slips
+    const bc = mgSelect((d.classes || []).map(mgClass), 'Choose class');
+    const bp = mkInput('checkbox', ''); bp.checked = true;
+    const bpl = mkEl('label', 'flex items-center gap-1 text-xs font-bold text-slate-700', ' Also make a login for each parent or guardian'); bpl.prepend(bp);
+    ll.append(mkEl('p', 'font-bold text-slate-700 pt-3', 'Create logins for a whole class'),
+      mkEl('p', 'text-slate-500', 'Every learner in the class who has no login gets one (username = admission number) with their own random temporary password. Parents get their own login, linked to all their children in the class. Everyone must choose a new password the first time they sign in. You get a printable sheet: the passwords are shown only once.'),
+      mgForm(bc, bpl, mgBtn('Create logins and print sheet', async () => {
+        if (!bc.value) return showToast('Choose a class first.', 'danger');
+        const [grade, stream] = bc.value.split('|');
+        if (!confirm(`Create logins for ${grade} ${stream}? This can take a little while for a big class.`)) return;
+        showToast('Creating logins, please wait...', 'info');
+        const r = await api.request(`${MG}/bulk-logins/`, { json: { grade, stream, include_parents: bp.checked } });
+        if (!r.ok) return showToast('Not created: ' + errorText(r), 'danger');
+        await loadPrincipalManage();
+        showLoginSheet(r.data);
+      })));
     out.push(ll);
     pr.body.replaceChildren(...out);
+  }
+
+  // printable slips for the logins just created. The overlay is the only thing printed.
+  function showLoginSheet(data) {
+    if (!document.getElementById('slip-print')) {
+      const st = document.createElement('style'); st.id = 'slip-print';
+      st.textContent = '@media print { body > *:not(#slip-overlay) { display: none !important; } #slip-overlay { position: static !important; overflow: visible !important; } .no-print { display: none !important; } .slip { break-inside: avoid; } }';
+      document.head.append(st);
+    }
+    const old = document.getElementById('slip-overlay'); if (old) old.remove();
+    const school = ((api.me && api.me.memberships || []).find((m) => m.tenant_id === api.tenantId) || {}).tenant_name || '';
+    const ov = mkEl('div', 'fixed inset-0 z-50 bg-white overflow-auto p-4 text-slate-900'); ov.id = 'slip-overlay';
+    const bar = mkEl('div', 'no-print flex flex-wrap items-center gap-2 mb-3');
+    bar.append(mkEl('p', 'font-extrabold text-sm flex-1', `Logins for ${data.grade} ${data.stream}: ${data.learners.length} learner(s), ${data.parents.length} parent(s)`),
+      mgBtn('Print', () => window.print()), mgBtn('Close', () => ov.remove(), true));
+    ov.append(bar, mkEl('p', 'no-print text-xs font-bold text-rose-700 mb-3', 'These passwords are shown only now. Print this sheet, hand each slip to its owner, then close it. Nobody can read them again, but you can reset any password later from this screen.'));
+    const where = location.origin;
+    const slip = (title, lines) => {
+      const s = mkEl('div', 'slip border-2 border-dashed border-slate-400 rounded-lg p-3 text-xs space-y-0.5');
+      s.append(mkEl('p', 'font-extrabold text-sm', title));
+      lines.forEach(([k, v, mono]) => { const p = mkEl('p', ''); p.append(mkEl('span', 'text-slate-500', k + ' '), mkEl('span', mono ? 'font-mono font-extrabold text-sm' : 'font-bold', v)); s.append(p); });
+      s.append(mkEl('p', 'text-[10px] text-slate-500 pt-1', `Sign in at ${where}. You will be asked to choose your own new password the first time.`));
+      return s;
+    };
+    const grid = () => mkEl('div', 'grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4');
+    if (data.learners.length) {
+      ov.append(mkEl('h3', 'font-extrabold text-sm mb-2', `${school} · Learners · ${data.grade} ${data.stream}`));
+      const g = grid(); data.learners.forEach((x) => g.append(slip(x.name, [['Admission no:', x.admission_number], ['Username:', x.username, true], ['Temporary password:', x.temporary_password, true]]))); ov.append(g);
+    }
+    if (data.parents.length) {
+      ov.append(mkEl('h3', 'font-extrabold text-sm mb-2', `${school} · Parents and guardians`));
+      const g = grid(); data.parents.forEach((x) => g.append(slip(x.name, [['Parent of:', x.children.join(', ')], ['Username:', x.username, true], ['Temporary password:', x.temporary_password, true]]))); ov.append(g);
+    }
+    if (!data.learners.length && !data.parents.length) ov.append(mkEl('p', 'text-sm', 'Nothing new to create: everyone in this class already has a login.'));
+    if (data.linked_existing_parents) ov.append(mkEl('p', 'no-print text-xs text-slate-600', `${data.linked_existing_parents} existing parent login(s) were linked to more children. Their passwords did not change.`));
+    if (data.skipped.length) {
+      const sk = mkEl('div', 'no-print border border-amber-300 bg-amber-50 rounded-lg p-3 text-xs mt-2');
+      sk.append(mkEl('p', 'font-extrabold', 'Not created:')); data.skipped.forEach((x) => sk.append(mkEl('p', '', `${x.who}: ${x.reason}`))); ov.append(sk);
+    }
+    document.body.append(ov);
   }
 
   // edit a person's name (the username cannot change)
@@ -1869,6 +1985,8 @@
 
   function ttGrid(data, opts) {
     const o = opts || {};
+    // people reading the week see Saturday only if there is a Saturday lesson; the editor always shows it
+    if (!o.onCell && data && data.days) { const last = Math.max(5, ...(data.slots || []).map((s) => s.day)); data = { ...data, days: data.days.slice(0, last) }; }
     if (!o.onCell && window.innerWidth < 640) return ttDayView({ ...data, slots: data.slots || [], days: data.days || [] }, o);
     data = { ...data, slots: data.slots || [], days: data.days || [] };
     const used = Math.max(8, ...data.slots.map((s) => s.period), o.minPeriods || 0);
@@ -2067,19 +2185,72 @@
     pt.built = true;
     const container = document.getElementById('mod-records').parentElement;
     const section = mkEl('section', 'module-panel hidden space-y-6'); section.id = 'mod-portal';
-    const card = mkEl('div', 'bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4');
     const link = `${location.origin}/?portal=1`;
-    const box = mkEl('div', 'p-3 rounded-xl bg-emerald-50 border border-emerald-200 flex flex-wrap items-center gap-2');
-    const addr = mkEl('code', 'font-mono font-bold text-emerald-900 text-sm break-all', link);
-    box.append(addr, tBtn('Copy link', async () => { try { await navigator.clipboard.writeText(link); showToast('Link copied.', 'success'); } catch (e) { showToast('Select the link and copy it.', 'danger'); } }, 'solid'));
-    const steps = ['Give each parent or learner their username and temporary password. The principal makes them in the Manage tab.',
-      'Share the link above by SMS, WhatsApp or on a printed letter. Parents can save it to their phone home screen.',
-      'On the first sign-in the system asks them to choose their own password (at least 12 characters).',
-      'Parents then see their child\'s results, fee balance, timetable, notices and library. Learners see the same for themselves, and can join e-Clash quizzes.',
-      'If someone forgets their password, the principal resets it in the Manage tab.'];
-    const ol = mkEl('ol', 'list-decimal pl-5 space-y-1 text-xs text-slate-700'); steps.forEach((t) => ol.append(mkEl('li', '', t)));
-    card.append(mkEl('h1', 'text-lg sm:text-xl font-extrabold text-slate-900', 'Student and Parent Portal'),
-      mkEl('p', 'text-xs text-slate-500', 'One simple link for families. It opens a sign-in page written for parents and learners.'), box, mkEl('h2', 'text-sm font-extrabold text-slate-900', 'How families get in'), ol);
+    const pBtn = (label, fn, kind) => {
+      const b = mkEl('button', '', label); b.type = 'button'; b.addEventListener('click', fn);
+      b.style.cssText = 'padding:10px 18px;border-radius:12px;font:700 14px system-ui,sans-serif;cursor:pointer;' + (kind === 'solid' ? 'background:#064e3b;color:#fff;border:1px solid #064e3b;' : 'background:#fff;color:#064e3b;border:1px solid #064e3b;');
+      return b;
+    };
+    const css = (n, s) => { n.style.cssText = s; return n; };
+    const icon = (name, size) => { const i = mkEl('i'); i.setAttribute('data-lucide', name); i.style.cssText = `width:${size || 18}px;height:${size || 18}px;`; return i; };
+    const copy = async (text, ok) => { try { await navigator.clipboard.writeText(text); showToast(ok, 'success'); } catch (e) { showToast('Select the text and copy it.', 'danger'); } };
+
+    // hero banner
+    const hero = css(mkEl('div'), 'border-radius:20px;padding:26px 28px;color:#fff;background:linear-gradient(135deg,#064e3b 0%,#0f766e 60%,#0e7490 100%);display:flex;flex-wrap:wrap;gap:18px;align-items:center;box-shadow:0 10px 28px rgba(6,78,59,.25);');
+    const heroIcon = css(mkEl('div'), 'width:56px;height:56px;border-radius:16px;background:rgba(255,255,255,.16);display:grid;place-items:center;flex:none;');
+    heroIcon.append(icon('graduation-cap', 28));
+    const heroText = css(mkEl('div'), 'flex:1;min-width:220px;');
+    heroText.append(css(mkEl('h1', '', 'Student and Parent Portal'), 'font:800 26px system-ui,sans-serif;margin:0;'),
+      css(mkEl('p', '', 'One simple link for families. It opens a sign-in page written for parents and learners.'), 'margin:6px 0 0;opacity:.85;font-size:14px;'));
+    hero.append(heroIcon, heroText);
+
+    // the link
+    const linkCard = css(mkEl('div'), 'background:#fff;border:1px solid #a7f3d0;border-radius:16px;padding:18px 20px;box-shadow:0 1px 3px rgba(0,0,0,.05);');
+    linkCard.append(css(mkEl('div', '', 'FAMILY SIGN-IN LINK'), 'font:700 11px system-ui,sans-serif;letter-spacing:.08em;color:#047857;margin-bottom:8px;'));
+    const linkRow = css(mkEl('div'), 'display:flex;flex-wrap:wrap;gap:10px;align-items:center;');
+    const addr = css(mkEl('code', '', link), 'flex:1;min-width:200px;padding:12px 14px;border-radius:12px;background:#ecfdf5;color:#064e3b;font:700 15px ui-monospace,Consolas,monospace;word-break:break-all;border:1px dashed #6ee7b7;');
+    const openBtn = pBtn('Open page', () => window.open(link, '_blank', 'noopener'), 'outline');
+    linkRow.append(addr, pBtn('Copy link', () => copy(link, 'Link copied.'), 'solid'), openBtn);
+    linkCard.append(linkRow);
+
+    // what families see
+    const seeWrap = css(mkEl('div'), 'display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;');
+    [['file-text', 'Results', 'Marks and CBC levels for every subject', '#059669', '#ecfdf5'],
+     ['wallet', 'Fees', 'Balance, payments, and a Pay now button', '#d97706', '#fffbeb'],
+     ['calendar', 'Timetable', 'The class timetable, Monday to Saturday', '#2563eb', '#eff6ff'],
+     ['bell', 'Notices', 'Circulars and news from the school', '#7c3aed', '#f5f3ff'],
+     ['book-open', 'Library', 'Books the learner can borrow', '#0e7490', '#ecfeff']].forEach(([ic, t, d, fg, bg]) => {
+      const c = css(mkEl('div'), 'background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:14px 16px;');
+      const chip = css(mkEl('div'), `width:38px;height:38px;border-radius:12px;background:${bg};color:${fg};display:grid;place-items:center;margin-bottom:10px;`);
+      chip.append(icon(ic, 19));
+      c.append(chip, css(mkEl('div', '', t), 'font:800 14px system-ui,sans-serif;color:#0f172a;'), css(mkEl('div', '', d), 'font-size:12px;color:#64748b;margin-top:2px;line-height:1.4;'));
+      seeWrap.append(c);
+    });
+
+    // steps
+    const stepsCard = css(mkEl('div'), 'background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:20px;');
+    stepsCard.append(css(mkEl('h2', '', 'How families get in'), 'font:800 17px system-ui,sans-serif;color:#0f172a;margin:0 0 14px;'));
+    const steps = [['Create their logins', 'Use Principal Overview, then Manage, then Create logins for a whole class. You get a printable slip for each family.'],
+      ['Share the link', 'Send it by SMS or WhatsApp, or print it on the slip. Parents can save it to their phone home screen.'],
+      ['First sign-in', 'The system asks them to choose their own password (at least 12 characters).'],
+      ['They see everything', 'Parents see their child\'s results, fee balance, timetable, notices and library. Learners see the same for themselves and can join e-Clash quizzes.'],
+      ['Forgot password?', 'The principal resets it in the Manage tab.']];
+    steps.forEach(([t, d], i) => {
+      const row = css(mkEl('div'), 'display:flex;gap:14px;align-items:flex-start;padding:10px 0;' + (i ? 'border-top:1px solid #f1f5f9;' : ''));
+      row.append(css(mkEl('div', '', String(i + 1)), 'flex:none;width:30px;height:30px;border-radius:50%;background:#064e3b;color:#fff;display:grid;place-items:center;font:800 13px system-ui,sans-serif;'));
+      const tx = mkEl('div'); tx.append(css(mkEl('div', '', t), 'font:700 14px system-ui,sans-serif;color:#0f172a;'), css(mkEl('div', '', d), 'font-size:13px;color:#475569;margin-top:2px;line-height:1.5;'));
+      row.append(tx); stepsCard.append(row);
+    });
+
+    // ready-made message
+    const sms = `Hello, you can now see your child's results, fees and timetable on the school portal. Open ${link} and sign in with the username and temporary password we gave you. You will be asked to choose your own password.`;
+    const msgCard = css(mkEl('div'), 'background:#f8fafc;border:1px solid #e2e8f0;border-radius:16px;padding:18px 20px;');
+    const msgHead = css(mkEl('div'), 'display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;');
+    msgHead.append(css(mkEl('h2', '', 'Message you can send to parents'), 'font:800 15px system-ui,sans-serif;color:#0f172a;margin:0;'), pBtn('Copy message', () => copy(sms, 'Message copied.'), 'outline'));
+    msgCard.append(msgHead, css(mkEl('p', '', sms), 'margin:0;padding:12px 14px;background:#fff;border-radius:12px;border:1px solid #e2e8f0;font-size:13px;line-height:1.6;color:#334155;'));
+
+    const card = css(mkEl('div'), 'display:grid;gap:16px;max-width:980px;');
+    card.append(hero, linkCard, seeWrap, stepsCard, msgCard);
     section.append(card); container.append(section);
     const nav = document.querySelector('nav.space-y-1');
     const btn = mkEl('button', 'nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl transition cursor-pointer'); btn.type = 'button'; btn.dataset.mod = 'portal';
@@ -2199,7 +2370,10 @@
     const money = (n) => `KES ${Number(n).toLocaleString()}`;
     mp.attn.replaceChildren(...(d.attention.length ? [mkEl('h2', 'text-sm font-extrabold text-slate-900', 'Needs your attention')] : []), ...d.attention.map((x) => mpAttention(x, money)));
     mp.recent.replaceChildren(...(d.recent.length ? [mkEl('h2', 'text-sm font-extrabold text-slate-900 pt-2', 'Recent payments')] : []),
-      ...d.recent.map((x) => mkEl('p', 'font-mono' + (x.status === 'DISMISSED' ? ' text-slate-400' : ''), `${new Date(x.paid_at).toLocaleDateString()} · ${x.trans_id} · ${money(x.amount)} · ${x.status === 'MATCHED' ? `${x.learner} (${x.admission_number})` : `set aside: ${x.note}`}`)));
+      dTable(['Date', 'Receipt no', 'Amount', 'Learner', 'Adm no', 'Status'], d.recent.map((x) => ({
+        cells: [new Date(x.paid_at).toLocaleDateString(), x.trans_id, money(x.amount), x.status === 'MATCHED' ? x.learner : '-', x.status === 'MATCHED' ? x.admission_number : '-',
+          x.status === 'MATCHED' ? 'Matched' : (x.status === 'DISMISSED' ? `Set aside${x.note ? `: ${x.note}` : ''}` : 'Needs attention')],
+        mono: [1, 2], cls: x.status === 'DISMISSED' ? 'text-slate-400' : '' })), 'No M-Pesa payments yet.'));
   }
 
   function mpAttention(x, money) {
@@ -2407,6 +2581,16 @@
       if (rr.ok) { showToast(`Payment recorded. Balance now ${kes(rr.data.balance)}.`, 'success'); await loadLedger(); await openStatement(learnerId); }
       else showToast('Not recorded: ' + errorText(rr), 'danger');
     });
+    const info = await api.request('/api/v1/fees/stk/info/', { method: 'GET' });
+    if (d.balance > 0 && info.ok && !info.data.online) {
+      pay.append(mkEl('p', 'basis-full text-[11px] text-slate-500', 'Phone payment requests are not switched on for this school. Record cash, bank and M-Pesa payments here as before.'));
+    }
+    if (d.balance > 0 && info.ok && info.data.online) {
+      const rq = mkEl('button', 'px-4 py-2 rounded-xl border border-emerald-800 text-emerald-800 font-bold cursor-pointer', 'Send payment request to phone'); rq.type = 'button';
+      rq.title = 'The parent gets an M-Pesa prompt and only enters their PIN';
+      rq.addEventListener('click', () => requestFeePayment(learnerId, Number(fe.term.value), fe.year, d.balance, async () => { await loadLedger(); await openStatement(learnerId); }));
+      pay.append(rq);
+    }
     box.append(pay);
 
     // history, with reversal

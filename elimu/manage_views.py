@@ -14,6 +14,7 @@ from rest_framework.views import APIView
 
 from .attendance_views import GRADE_ORDER, STREAM_RE
 from .audit import log_event
+from .mpesa_fees import normalize_phone
 from .models import ClassAssignment, GradeLevel, LearnerLink, LearnerProfile, ParentLink, PasswordFlag, Subject, SubjectAssignment, TenantMembership
 from .principal_views import IsPrincipal
 
@@ -332,3 +333,103 @@ class ManageLearnerAccountView(APIView):
             raise ValidationError({"username": "That username is taken. Choose another."})
         log_event(action="LEARNER_LOGIN_CREATED", object_type="LearnerProfile", object_id=learner.admission_number, request=request, tenant_id=tid, metadata={})
         return Response({"username": username, "temporary_password": pw}, status=201)
+
+BULK_MAX = 300
+PHONE_OK = re.compile(r"^254[17]\d{8}$")
+
+
+def _free_username(*candidates):
+    for c in candidates:
+        if USERNAME_RE.match(c) and not User.objects.filter(username__iexact=c).exists():
+            return c
+    return None
+
+
+def _split(full):
+    parts = str(full or "").split()
+    return (parts[0] if parts else "")[:150], " ".join(parts[1:])[:150]
+
+
+class ManageBulkLoginsView(APIView):
+    """One button for a whole class: a login for every learner who has none, and (optionally) one login per guardian, linked to all
+    that guardian's children in the class. Each person gets their own random temporary password and must choose a new one at first
+    sign-in. The passwords are returned once, in this reply, for printing. They are never stored readable or written to the audit log."""
+    permission_classes = [IsPrincipal]
+    throttle_scope = "analytics"
+
+    def post(self, request):
+        m = request.active_membership
+        tid, d = m.tenant_id, request.data
+        grade, stream = d.get("grade"), d.get("stream")
+        _class_exists(tid, grade, stream)
+        learners = list(LearnerProfile.objects.filter(tenant_id=tid, grade=grade, stream=stream).order_by("full_name", "admission_number")[:BULK_MAX + 1])
+        if len(learners) > BULK_MAX:
+            raise ValidationError({"stream": f"A class can have at most {BULK_MAX} learners here."})
+        code = re.sub(r"[^a-z0-9]", "", m.tenant.knec_code.lower())[:12]
+        learner_rows, parent_rows, skipped = [], [], []
+
+        for l in learners:
+            if LearnerLink.objects.filter(learner=l).exists():
+                continue
+            adm = l.admission_number.lower()
+            username = _free_username(adm, f"{code}.{adm}")
+            if username is None:
+                skipped.append({"who": l.full_name, "reason": "No free username could be made from the admission number. Create this login by hand."})
+                continue
+            first, last = _split(l.full_name)
+            pw = temp_password()
+            try:
+                with transaction.atomic():
+                    user = User.objects.create_user(username=username, password=pw, first_name=first, last_name=last)
+                    TenantMembership.objects.create(user=user, tenant_id=tid, role=R.LEARNER)
+                    LearnerLink.objects.create(tenant_id=tid, user=user, learner=l)
+                    PasswordFlag.objects.update_or_create(user=user, defaults={"must_change": True})
+            except IntegrityError:
+                skipped.append({"who": l.full_name, "reason": "The username was taken a moment ago. Try again."})
+                continue
+            learner_rows.append({"name": l.full_name, "admission_number": l.admission_number, "grade": l.grade, "stream": l.stream,
+                                 "username": username, "temporary_password": pw})
+
+        linked_existing = 0
+        if d.get("include_parents") is True:
+            by_phone = {}
+            for l in learners:
+                digits = normalize_phone(l.guardian_phone or "")
+                if not PHONE_OK.match(digits):
+                    skipped.append({"who": f"Guardian of {l.full_name}", "reason": "No valid guardian phone number on file, so no parent login was made."})
+                    continue
+                by_phone.setdefault(digits[-9:], []).append(l)
+            for key, kids in by_phone.items():
+                username = f"{code}.p{key}"
+                guardian = kids[0].guardian_name or "Parent"
+                user = User.objects.filter(username__iexact=username).first()
+                pw = None
+                if user is not None:
+                    if not TenantMembership.objects.filter(user=user, tenant_id=tid, role=R.PARENT).exists():
+                        skipped.append({"who": guardian, "reason": f"The username {username} belongs to someone else."})
+                        continue
+                    new_links = 0
+                    for k in kids:
+                        _l, made = ParentLink.objects.get_or_create(tenant_id=tid, user=user, learner=k, defaults={"relationship": "Guardian"})
+                        new_links += 1 if made else 0
+                    linked_existing += 1 if new_links else 0
+                    continue
+                first, last = _split(guardian)
+                pw = temp_password()
+                try:
+                    with transaction.atomic():
+                        user = User.objects.create_user(username=username, password=pw, first_name=first, last_name=last)
+                        TenantMembership.objects.create(user=user, tenant_id=tid, role=R.PARENT)
+                        PasswordFlag.objects.update_or_create(user=user, defaults={"must_change": True})
+                        for k in kids:
+                            ParentLink.objects.create(tenant_id=tid, user=user, learner=k, relationship="Guardian")
+                except IntegrityError:
+                    skipped.append({"who": guardian, "reason": "The username was taken a moment ago. Try again."})
+                    continue
+                parent_rows.append({"name": guardian, "username": username, "temporary_password": pw, "children": [k.full_name for k in kids]})
+
+        log_event(action="BULK_LOGINS_CREATED", object_type="Class", object_id=f"{grade}/{stream}", request=request, tenant_id=tid,
+                  metadata={"learners": len(learner_rows), "parents": len(parent_rows), "skipped": len(skipped)})
+        made = bool(learner_rows or parent_rows)
+        return Response({"learners": learner_rows, "parents": parent_rows, "skipped": skipped, "linked_existing_parents": linked_existing,
+                         "grade": grade, "stream": stream}, status=201 if made else 200)

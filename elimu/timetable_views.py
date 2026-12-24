@@ -19,7 +19,7 @@ EDITORS = {R.PRINCIPAL, R.HOD}
 READERS = {R.PRINCIPAL, R.HOD, R.TEACHER, R.PARENT, R.LEARNER}
 FAMILY = {R.PARENT, R.LEARNER}
 STAFF = {R.PRINCIPAL, R.HOD, R.TEACHER}
-DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]
+DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
 MAX_PERIOD = 10
 
 
@@ -155,8 +155,8 @@ class TimetableSlotView(APIView):
             day, period = int(d.get("day")), int(d.get("period"))
         except (TypeError, ValueError):
             raise ValidationError({"detail": "Choose a day and a period."})
-        if not 1 <= day <= 5 or not 1 <= period <= MAX_PERIOD:
-            raise ValidationError({"detail": "Day must be Monday to Friday and period 1 to 10."})
+        if not 1 <= day <= len(DAYS) or not 1 <= period <= MAX_PERIOD:
+            raise ValidationError({"detail": "Day must be Monday to Saturday and period 1 to 10."})
         subject = Subject.objects.filter(tenant_id=tid, pk=d.get("subject_id")).first() if str(d.get("subject_id", "")).isdigit() else None
         if subject is None:
             raise ValidationError({"subject_id": "Choose a subject from the list."})

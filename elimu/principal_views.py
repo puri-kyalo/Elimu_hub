@@ -18,7 +18,7 @@ from .audit import log_event
 from .competency_views import _term_year
 from .fee_views import _money, charges_for, paid_for
 from .masking import mask_upi
-from .models import (AdmissionApplication, Assessment, AttendanceRecord, AuditLog, ClassAssignment, LearnerProfile, Mark,
+from .models import (AdmissionApplication, Assessment, AttendanceRecord, AuditLog, ClassAssignment, LearnerLink, LearnerProfile, Mark,
                      ParentLink, SchoolTenant, SmsOutbox, SubjectAssignment, SubscriptionPayment, TenantMembership)
 from .permissions import otp_ok, resolve_membership
 from .tenancy import set_current_tenant
@@ -231,11 +231,12 @@ class PrincipalLearnersView(APIView):
         if q:
             qs = qs.filter(Q(full_name__icontains=q) | Q(admission_number__icontains=q))
         linked = set(ParentLink.objects.filter(tenant_id=tid).values_list("learner_id", flat=True))
+        own_login = set(LearnerLink.objects.filter(tenant_id=tid).values_list("learner_id", flat=True))
         rows = list(qs.order_by("grade", "stream", "full_name")[:200])
         rows.sort(key=lambda l: (GRADE_ORDER.get(l.grade, 99), l.stream, l.full_name))
         return Response({"results": [{"admission_number": l.admission_number, "full_name": l.full_name, "gender": l.get_gender_display() if l.gender else "", "gender_code": l.gender,
                                       "nemis_upi": _upi_shown(l.nemis_upi), "grade": l.grade, "stream": l.stream,
-                                      "guardian": l.guardian_name, "guardian_phone": _mask(l.guardian_phone), "parent_login": l.id in linked} for l in rows],
+                                      "guardian": l.guardian_name, "guardian_phone": _mask(l.guardian_phone), "parent_login": l.id in linked, "learner_login": l.id in own_login} for l in rows],
                          "shown": len(rows)})
 
 
